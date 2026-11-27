@@ -688,6 +688,13 @@ function authorized(url: URL, env: Env): boolean {
   return mcpEndpoint(url.pathname, env) !== null;
 }
 
+/**
+ * 無料版向けの公開 REST（/api/*）・Web閲覧用ページ（/agent/search, /agent/item）・その接客ガイド（/agent/skill.html, SKILL.md）。
+ * 利用者がいない（無料版 ChatGPT は workers.dev を開けない）ため停止中。true にすると再開する。
+ */
+const PUBLIC_REST_ENABLED = false;
+const PUBLIC_REST_PATH = /^\/(api\/|agent\/(search|item|skill\.(html|md)|SKILL\.(html|md)))/;
+
 /** トークンを伏せたパス */
 const maskPath = (path: string) => path.replace(/[0-9a-f]{24,}/gi, "<token>");
 
@@ -728,6 +735,7 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
     if (url.pathname === "/" || url.pathname === "/health") return json({ ok: true });
     if (url.pathname === "/licenses/nihongo.txt")
       return new Response(`nihongo (${NIHONGO_SOURCE})\n\n${NIHONGO_LICENSE}`, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    if (!PUBLIC_REST_ENABLED && PUBLIC_REST_PATH.test(url.pathname)) return json({ error: "not found" }, 404);
     const routed = handleOnboardingRoutes(request, env, url);
     if (routed) return routed;
 
