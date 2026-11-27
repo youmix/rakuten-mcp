@@ -1,0 +1,23 @@
+name = "rakuten-mcp"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+[vars]
+# 自店の店舗URL（https://www.rakuten.co.jp/<ここ>/ の部分）
+SHOP_URL = "southernwind"
+
+# 以下はシークレットで設定（wrangler secret put ...）
+# RMS_SERVICE_SECRET / RMS_LICENSE_KEY / MCP_TOKEN（MCP URL 末尾のトークン）
+
+# レート制限: 同一IPから 60リクエスト/分
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+# Workers Logs（ダッシュボードでツール呼び出しを確認）
+[observability]
+enabled = true

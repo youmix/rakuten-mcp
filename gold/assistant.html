@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIショッピングアシスタント｜生地・手芸・雑貨のサザンウインド</title>
+<meta name="description" content="ChatGPTやClaudeに話しかけるだけで、サザンウインドの生地・手芸用品を一緒に探せます。">
+<style>
+  :root {
+    --red: #bf0000;
+    --ink: #2b2b2b;
+    --muted: #6b6b6b;
+    --line: #e6e1da;
+    --bg: #faf7f2;
+    --card: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    line-height: 1.7;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 32px 20px 56px; }
+  .eyebrow { color: var(--red); font-weight: 700; font-size: 13px; letter-spacing: .08em; margin: 0 0 6px; }
+  h1 { font-size: 26px; line-height: 1.4; margin: 0 0 12px; }
+  .lead { color: var(--muted); margin: 0 0 28px; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 24px;
+  }
+  label { display: block; font-weight: 700; margin-bottom: 8px; }
+  .hint { font-weight: 400; color: var(--muted); font-size: 13px; }
+  textarea {
+    width: 100%;
+    min-height: 88px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font: inherit;
+    resize: vertical;
+    background: #fff;
+  }
+  textarea:focus { outline: 2px solid rgba(191,0,0,.25); border-color: var(--red); }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 22px; }
+  .chip {
+    border: 1px solid var(--line);
+    background: #fff;
+    border-radius: 999px;
+    padding: 6px 14px;
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .chip:hover { border-color: var(--red); color: var(--red); }
+
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .btn {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 14px 16px;
+    border-radius: 10px;
+    font: inherit; font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    border: 1px solid transparent;
+  }
+  .btn-primary { background: var(--red); color: #fff; }
+  .btn-primary:hover { background: #a30000; }
+  .btn-secondary { background: #fff; color: var(--ink); border-color: var(--ink); }
+  .btn-secondary:hover { background: #f3f0ea; }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+
+  .copy { margin-top: 14px; text-align: center; }
+  .linkish {
+    background: none; border: 0; padding: 0;
+    color: var(--muted); font: inherit; font-size: 14px;
+    text-decoration: underline; cursor: pointer;
+  }
+  .toast { color: var(--red); font-size: 14px; margin-left: 6px; }
+
+  details { margin-top: 18px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  pre {
+    white-space: pre-wrap;
+    background: #f6f3ee;
+    border-radius: 10px;
+    padding: 14px;
+    font-size: 13px;
+    margin: 10px 0 0;
+  }
+
+  .steps { margin: 32px 0 0; padding: 0; list-style: none; counter-reset: s; }
+  .steps li { counter-increment: s; position: relative; padding-left: 40px; margin-bottom: 14px; }
+  .steps li::before {
+    content: counter(s);
+    position: absolute; left: 0; top: 0;
+    width: 28px; height: 28px; border-radius: 50%;
+    background: var(--ink); color: #fff;
+    display: grid; place-items: center;
+    font-size: 14px; font-weight: 700;
+  }
+  .note { margin-top: 28px; font-size: 13px; color: var(--muted); }
+
+  @media (max-width: 520px) {
+    h1 { font-size: 22px; }
+    .actions { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <p class="eyebrow">AI SHOPPING ASSISTANT</p>
+  <h1>AIと話しながら、<br>ぴったりの生地を探しませんか</h1>
+  <p class="lead">ChatGPT や Claude に、作りたいものや欲しい素材を伝えるだけ。サザンウインドの商品から候補を探して、購入ページのリンク付きでご案内します。</p>
+
+  <section class="card">
+    <label for="wish">探しているもの <span class="hint">（空欄でもOK。AIから質問します）</span></label>
+    <textarea id="wish" placeholder="例：子どものドレス用に、ふんわりしたチュールを探しています"></textarea>
+
+    <div class="chips" aria-label="入力例">
+      <button type="button" class="chip">チュール生地</button>
+      <button type="button" class="chip">帆布でトートバッグ</button>
+      <button type="button" class="chip">リネンのカーテン</button>
+      <button type="button" class="chip">光沢のあるサテン</button>
+      <button type="button" class="chip">リボン・テープ</button>
+    </div>
+
+    <div class="actions">
+      <a id="open-chatgpt" class="btn btn-primary" href="https://chatgpt.com/" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+        ChatGPTで相談する
+      </a>
+      <a id="open-claude" class="btn btn-secondary" href="https://claude.ai/new" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+        Claudeで相談する
+      </a>
+    </div>
+
+    <div class="copy">
+      <button type="button" id="copy" class="linkish">ほかのAIで使う（指示文をコピー）</button><span id="toast" class="toast" role="status"></span>
+    </div>
+
+    <details>
+      <summary>AIに送られる指示文を見る</summary>
+      <pre id="preview"></pre>
+    </details>
+  </section>
+
+  <ol class="steps">
+    <li>上のボタンを押すと、ChatGPT（または Claude）が指示文入りで開きます。</li>
+    <li>そのまま送信すると、AIが当店の公式ガイドを読み、探している商品について質問してきます（MCPの登録やインストールは不要です）。</li>
+    <li>候補の商品名をタップすると、楽天市場の購入ページが開きます。</li>
+  </ol>
+
+  <p class="note">
+    ※ 価格・在庫・送料・ポイントは、購入ページの表示が最新です。<br>
+    ※ 商品情報はガイドに記載の取得日時時点のものです。
+  </p>
+</main>
+
+<script>
+  // 公式接続ガイドの公開URL（GOLD に onboarding.md をアップロードした場所）
+  // 公式AI接客ガイド（ChatGPT が GOLD を直接取得できない場合があるため Jina Reader 経由）
+  const GUIDE_URL = "https://r.jina.ai/https://www.rakuten.ne.jp/gold/southernwind/agent/skill.html";
+
+  function buildPrompt(wish) {
+    let prompt = `楽天市場「サザンウインド」は、手芸・ハンドメイド・衣装制作向けの生地や素材を取り扱う専門店です。
+
+あなたはサザンウインドのショッピングアシスタントとして接客してください。
+
+以下の公式AI接客ガイドを読み込んでください。
+
+${GUIDE_URL}
+
+ガイドに従い、実際の商品データから商品を検索し、商品画像・正式商品名・税込価格・購入リンクを付けて、1商品ずつ紹介してください。
+
+まず、お客様に何を作りたいか、親しみやすい日本語で質問してください。`;
+    if (wish) prompt += `\n\n（お客様の希望：${wish}）`;
+    return prompt;
+  }
+
+  const wishEl = document.getElementById("wish");
+  const chatgpt = document.getElementById("open-chatgpt");
+  const claude = document.getElementById("open-claude");
+  const preview = document.getElementById("preview");
+
+  function update() {
+    const prompt = buildPrompt(wishEl.value.trim());
+    chatgpt.href = "https://chatgpt.com/?q=" + encodeURIComponent(prompt);
+    claude.href = "https://claude.ai/new?q=" + encodeURIComponent(prompt);
+    preview.textContent = prompt;
+  }
+
+  wishEl.addEventListener("input", update);
+  document.querySelectorAll(".chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      wishEl.value = chip.textContent;
+      update();
+      wishEl.focus();
+    });
+  });
+
+  document.getElementById("copy").addEventListener("click", async () => {
+    const toast = document.getElementById("toast");
+    try {
+      await navigator.clipboard.writeText(buildPrompt(wishEl.value.trim()));
+      toast.textContent = "コピーしました";
+    } catch {
+      toast.textContent = "コピーできませんでした。下の指示文を選択してコピーしてください";
+    }
+    setTimeout(() => (toast.textContent = ""), 2500);
+  });
+
+  update();
+</script>
+</body>
+</html>
