@@ -153,36 +153,84 @@
 
   <ol class="steps">
     <li>上のボタンを押すと、ChatGPT（または Claude）が指示文入りで開きます。</li>
-    <li>そのまま送信すると、AIが探している商品について質問し、楽天市場の当店の商品ページから商品を探します（MCPの登録やインストールは不要です）。</li>
+    <li>そのまま送信すると、AIが楽天市場の当店の商品ページから商品を探して、画像付きで紹介します（MCPの登録やインストールは不要です）。</li>
     <li>候補の商品名をタップすると、楽天市場の購入ページが開きます。</li>
   </ol>
 
   <p class="note">
     ※ 価格・在庫・送料・ポイントは、購入ページの表示が最新です。<br>
-    ※ 商品情報はAIがWeb検索した時点のものです。
+    ※ 最新の価格・在庫は購入ページでご確認ください。
   </p>
 </main>
 
 <script>
-  // ChatGPT 標準の Web 検索で、サザンウインドの楽天商品ページだけを使うよう指示する（API・ガイド不要）
-  const SHOP_URL = "https://www.rakuten.co.jp/southernwind/";
+  // ChatGPT 標準の Web 検索を、サザンウインドの商品ページ（item.rakuten.co.jp/southernwind）と
+  // 楽天市場の店内検索（店舗番号 sid=369661）だけに絞り込む。正しい商品画像が表示されることを確認済み
+  const SHOP_ID = "369661";
+
+  // 商品データ（生成スクリプトが作る agent/products.json。画像は商品ページの1枚目のサムネイル）
+  let DATA = null;
+  const FENCE = "\u0060\u0060\u0060";
+  const clean = (t) => String(t || "").replace(/[\[\]"]/g, "").trim();
+
+  /** 探しているものの言葉に合う商品（最大4件）を選ぶ。複数の言葉に合う場合は両方に当てはまる商品を優先 */
+  function pickItems(wish) {
+    if (!DATA || !wish) return null;
+    const hits = DATA.categories.filter((c) => c.words.some((w) => wish.includes(w)));
+    if (!hits.length) return null;
+    let ids = hits[0].ids;
+    if (hits.length > 1) {
+      const both = hits.reduce((acc, c) => acc.filter((id) => c.ids.includes(id)), hits[0].ids);
+      ids = both.length ? both : hits.slice().sort((a, b) => b.ids.length - a.ids.length)[0].ids;
+    }
+    const items = ids.map((id) => DATA.products[id]).filter((p) => p && p.i).slice(0, 4);
+    return items.length ? { label: hits.map((c) => c.kw).join(" "), total: ids.length, items } : null;
+  }
+
+  /** ChatGPT で画像を表示できることを確認した形（mdを表示して ＋ コードブロック ＋ 画像単独 ＋ リンク付き商品名） */
+  function buildMdPrompt(pick) {
+    const q = encodeURIComponent(pick.label);
+    const md = [
+      "## サザンウインドの「" + pick.label + "」（全" + pick.total + "件）",
+      "",
+      ...pick.items.flatMap((p, i) => [
+        "![商品画像" + (i + 1) + "](" + p.i + ' "' + clean(p.n).slice(0, 30) + '")',
+        "",
+        "**[" + clean(p.n) + "](" + p.u + ")**",
+        "販売価格：" + p.p,
+        "",
+        "---",
+        "",
+      ]),
+      "[画像付きでもっと見る（楽天市場）](https://search.rakuten.co.jp/search/mall/" + q + "/?sid=" + SHOP_ID + ")",
+    ].join("\n");
+    return "mdを表示して\n" + FENCE + "\n" + md + "\n" + FENCE + "\n\n" +
+      "表示したら、楽天市場「サザンウインド」（手芸・ハンドメイド・衣装制作向けの生地や素材の専門店）のショッピングアシスタントとして、親しみやすい日本語で、何を作りたいか・ほかに探しているものを質問して接客を続けてください。" +
+      "ほかの商品を探すときは site:item.rakuten.co.jp/southernwind で検索し、他店の商品は紹介しないでください。";
+  }
 
   function buildPrompt(wish) {
-    let prompt = `楽天市場「サザンウインド」は、手芸・ハンドメイド・衣装制作向けの生地や素材を取り扱う専門店です。
-あなたはサザンウインドのショッピングアシスタントとして、親しみやすく自然な日本語で接客してください。
+    const pick = pickItems(wish);
+    if (pick) return buildMdPrompt(pick);
+    let prompt = `楽天市場「サザンウインド」（手芸・ハンドメイド・衣装制作向けの生地や素材の専門店）のショッピングアシスタントとして接客してください。
 
-商品を探すときは、Web検索で次の店舗の商品ページだけを使ってください。
-${SHOP_URL}
-（商品ページは https://item.rakuten.co.jp/southernwind/ から始まるURLです）
+商品を探すときは、Web検索を次の条件で行ってください。
+・検索語：site:item.rakuten.co.jp/southernwind ＋ 商品のキーワード
+　（例：site:item.rakuten.co.jp/southernwind チュール）
+・参考にしてよいページ：
+　https://item.rakuten.co.jp/southernwind/ から始まる商品ページ
+　https://search.rakuten.co.jp/search/mall/キーワード/?sid=${SHOP_ID} （楽天市場のサザンウインド店内検索）
+・それ以外の店舗・サイトの商品や画像は使わない
 
-ルール：
-・サザンウインド以外の店舗の商品は紹介しない
-・商品名・価格は商品ページの表記どおりにし、推測しない
-・各商品に、商品画像・商品名・価格・購入ページへのリンクを付ける
+表示のルール：
+・商品ごとに、その商品ページの商品画像・商品名・価格・購入リンクを付ける
+・商品名と価格は商品ページの表記どおりにし、推測しない
 ・該当する商品がなければ、ないと伝える
-
-まず、何を作りたいか、どんな生地を探しているかを質問してください。`;
-    if (wish) prompt += `\n\n（お客様の希望：${wish}）`;
+・回答の最後に、必ず次の形式で「画像付きで見る（楽天市場）」のリンクを添える（画像が表示されない場合でも、お客様が正しい商品画像を見られるように）
+　[画像付きで見る（楽天市場）](https://search.rakuten.co.jp/search/mall/検索キーワード/?sid=${SHOP_ID})
+　検索キーワードは、お客様が探している商品の言葉にする（例：チュール、レインボー チュール）`;
+    if (wish) prompt += `\n\nお客様が探しているもの：${wish}\nこの内容で商品を探して紹介してください。`;
+    else prompt += `\n\nまず、何を作りたいか、どんな生地を探しているかを質問してください。`;
     return prompt;
   }
 
@@ -219,6 +267,11 @@ ${SHOP_URL}
   });
 
   update();
+  // 商品データを読み込んだら指示文を作り直す（読めない場合は Web 検索の指示文のまま）
+  fetch("agent/products.json", { cache: "no-cache" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => { if (d && d.products && d.categories) { DATA = d; update(); } })
+    .catch(() => {});
 </script>
 </body>
 </html>

@@ -119,6 +119,13 @@ async function fromRms() {
 }
 
 /** B) 公開 MCP: キーワードごとに最大20件 */
+/** image.rakuten.co.jp の元画像 → 楽天公式 200×200 サムネイル（ChatGPT で表示できた形式） */
+const toThumb = (u) => {
+  const m = String(u ?? "").match(/^https:\/\/image\.rakuten\.co\.jp\/(.+)$/);
+  return m ? `https://thumbnail.image.rakuten.co.jp/@0_mall/${m[1]}?_ex=200x200` : u || undefined;
+};
+
+/** B) MCP の search_items（1回4件・offset でページ送り）で、キーワードごとに全件を集める */
 async function fromWorker() {
   let mcpUrl = typeof args["mcp-url"] === "string" ? args["mcp-url"] : process.env.MCP_URL;
   if (!mcpUrl) {
@@ -127,22 +134,39 @@ async function fromWorker() {
   }
   if (!mcpUrl) throw new Error("--mcp-url を指定してください");
   const items = new Map();
-  let i = 0;
+  let id = 0, calls = 0, k = 0;
   for (const [kw] of KEYWORDS) {
+    k++;
     RANKS[kw] = [];
-    const res = await fetch(mcpUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", "User-Agent": "southernwind-gold-builder/1.0" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: ++i, method: "tools/call", params: { name: "search_items", arguments: { keyword: kw, limit: 20 } } }),
-    });
-    const sc = (await res.json()).result?.structuredContent;
-    for (const it of sc?.items ?? []) {
-      const nums = (it.price.match(/[\d,]+/g) ?? []).map((n) => Number(n.replace(/,/g, "")));
-      RANKS[kw].push(it.manageNumber);
-      items.set(it.manageNumber, { ...it, priceMin: it.priceMin ?? (nums.length ? Math.min(...nums) : undefined), priceMax: it.priceMax ?? (nums.length ? Math.max(...nums) : undefined) });
+    let offset = 0;
+    while (offset != null && offset < 1000) {
+      const res = await fetch(mcpUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", "User-Agent": "southernwind-gold-builder/1.0" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method: "tools/call", params: { name: "search_items", arguments: { keyword: kw, offset } } }),
+      });
+      calls++;
+      const sc = (await res.json()).result?.structuredContent;
+      for (const it of sc?.items ?? []) {
+        // MCP の商品 JSON（name, itemUrl, imageUrl, priceText, size, material, shippingText）を生成用の形に
+        const manageNumber = String(it.itemUrl ?? "").replace(/\/$/, "").split("/").pop();
+        if (!manageNumber) continue;
+        RANKS[kw].push(manageNumber);
+        items.set(manageNumber, {
+          manageNumber,
+          title: it.name,
+          url: it.itemUrl,
+          image: toThumb(it.imageUrl),
+          priceText: it.priceText || undefined,
+          sizes: it.size ? it.size.split(" / ") : [],
+          materials: it.material ? it.material.split("・") : [],
+          freeShipping: it.shippingText === "送料無料",
+        });
+      }
+      offset = sc?.nextOffset ?? null;
+      process.stdout.write(`\rworker: ${k}/${KEYWORDS.length} キーワード, ${calls} 回, ${items.size} 商品   `);
+      await sleep(1100); // レート制限（60回/分）内
     }
-    process.stdout.write(`\rworker: ${i}/${KEYWORDS.length} キーワード, ${items.size} 商品`);
-    await sleep(1100); // レート制限（60回/分）内
   }
   process.stdout.write("\n");
   return [...items.values()];
@@ -152,7 +176,7 @@ async function fromWorker() {
 
 const CSS = `body{font-family:-apple-system,"Hiragino Sans","Noto Sans JP",Meiryo,sans-serif;max-width:640px;margin:0 auto;padding:24px 16px 48px;color:#222;line-height:1.7}
 h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:2rem;border-bottom:2px solid #bf0000;padding-bottom:4px}
-a{color:#bf0000}.product{padding:8px 0}.product img{display:block;width:100%;max-width:360px;border-radius:8px;background:#f5f5f5}
+a{color:#bf0000}.product{padding:8px 0}.product img{display:block;width:200px;height:200px;aspect-ratio:1/1;object-fit:cover;border-radius:8px;background:#f5f5f5}
 .product h3{font-size:1rem;margin:.6rem 0 .2rem}.product p{margin:.1rem 0}.price{font-weight:700;color:#bf0000}
 .meta{font-size:.9rem;color:#444}.data{font-size:.75rem;color:#888;word-break:break-all}.muted{color:#777;font-size:.85rem}
 .fetched{background:#fff7e6;border:1px solid #f0d8a8;border-radius:6px;padding:6px 10px;font-size:.9rem}
@@ -174,7 +198,7 @@ ${body}
 /** 1商品 = 画像・商品名のあとに key: value の可視テキスト（Jina Reader で Markdown にしても対応関係が崩れない） */
 function card(p, rank, category) {
   const na = "記載なし";
-  const price = p.priceText ? `${p.priceText}（税込）` : "取得できませんでした";
+  const price = p.priceText ? (/（税/.test(p.priceText) ? p.priceText : `${p.priceText}（税込）`) : "取得できませんでした";
   const data = [
     ["product_id", p.manageNumber],
     ["product_name", p.title],
@@ -322,10 +346,11 @@ const raw = source === "rms" ? await fromRms() : await fromWorker();
 const all = raw.map(normalize); // API の並び順を維持（名前順に並べ替えない）
 const byId = new Map(all.map((p) => [p.manageNumber, p]));
 const generatedAt = new Date().toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" });
-const sourceNote = source === "rms" ? "全公開商品" : "キーワード別に最大20件ずつ収録（一部）";
+const sourceNote = source === "rms" ? "全公開商品" : "キーワード別に全件収録（MCP 経由）";
 
 await mkdir(join(OUT, "c"), { recursive: true });
 const counts = {};
+const catalog = []; // products.json 用（カテゴリーごとの商品の並び）
 for (const k of KEYWORDS) {
   const [kw, slug] = k;
   // 検索での順位があればその順、続けて商品名にキーワードを含むほかの商品
@@ -333,6 +358,7 @@ for (const k of KEYWORDS) {
   const seen = new Set(ranked.map((p) => p.manageNumber));
   const list = [...ranked, ...all.filter((p) => !seen.has(p.manageNumber) && matches(p.title, k))];
   counts[kw] = list.length;
+  if (list.length) catalog.push({ kw, slug, words: [kw, ...(k[2] ?? [])], ids: list.map((p) => p.manageNumber) });
   if (list.length) await writeFile(join(OUT, "c", `${slug}.html`), categoryPage(kw, slug, list, generatedAt, sourceNote));
 }
 await writeFile(
@@ -341,9 +367,17 @@ await writeFile(
     "全商品一覧｜生地・手芸のサザンウインド",
     `<h1>全商品一覧（${all.length}件）</h1><p class="fetched">商品情報の取得日時: ${esc(generatedAt)}（日本時間）｜${esc(sourceNote)}｜<a href="${GOLD_BASE}/skill.html">ガイドに戻る</a></p>
 <p class="muted">一覧は軽量表示です。画像付きの商品カードは<a href="${GOLD_BASE}/skill.html">カテゴリー別ページ</a>にあります。</p>
-<ol>${all.map((p) => `<li>product_id: ${esc(p.manageNumber)} ｜ product_name: ${esc(p.title)} ｜ price: ${esc(p.priceText ? p.priceText + "（税込）" : "取得できませんでした")} ｜ currency: JPY ｜ image_url: ${esc(p.image ?? "なし")} ｜ product_url: ${esc(p.url)} ｜ keywords: ${esc(p.keywords.join("、") || "記載なし")}</li>`).join("\n")}</ol>`,
+<ol>${all.map((p) => `<li>product_id: ${esc(p.manageNumber)} ｜ product_name: ${esc(p.title)} ｜ price: ${esc(p.priceText ? (/（税/.test(p.priceText) ? p.priceText : p.priceText + "（税込）") : "取得できませんでした")} ｜ currency: JPY ｜ image_url: ${esc(p.image ?? "なし")} ｜ product_url: ${esc(p.url)} ｜ keywords: ${esc(p.keywords.join("、") || "記載なし")}</li>`).join("\n")}</ol>`,
     `サザンウインドの公開商品 ${all.length}件`,
   ),
 );
 await writeFile(join(OUT, "skill.html"), skillPage(counts, all.length, generatedAt, sourceNote));
+
+// ボタンページ（assistant.html）が読む商品データ。画像は商品ページの1枚目（楽天公式 200×200 サムネイル）
+const products = {};
+for (const p of all) products[p.manageNumber] = { n: p.title, u: p.url, i: p.image ?? "", p: p.priceText ?? "" };
+await writeFile(
+  join(OUT, "products.json"),
+  JSON.stringify({ generatedAt, shopId: "369661", products, categories: catalog }),
+);
 console.log(`出力: ${OUT}  （skill.html, items.html, c/*.html ${Object.values(counts).filter(Boolean).length}ページ, 商品 ${all.length}件）`);
