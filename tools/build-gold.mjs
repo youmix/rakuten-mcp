@@ -222,6 +222,12 @@ ${p.image ? `<p><a href="${esc(p.url)}"><img src="${esc(p.image)}" alt="${esc(p.
 ${data.map(([k, v]) => `<li>${k}: ${esc(v)}</li>`).join("\n")}
 </ul>
 <p><a href="${esc(p.url)}">楽天市場で購入する</a>${p.image ? ` ｜ <a href="${esc(p.image)}">商品画像を開く</a>` : ""}</p>
+${p.image ? `<h4>紹介用マークダウン（AIはこのままコピーして使う）</h4>
+<pre class="md">[![${esc(p.title)}](${esc(p.image)})](${esc(p.url)})
+
+**[${esc(p.title)}](${esc(p.url)})**
+
+販売価格：${esc(p.priceText ?? "価格を取得できませんでした")}</pre>` : ""}
 </section>`;
 }
 
@@ -304,14 +310,7 @@ ${use("カーテン・インテリア", ["リネン", "綿麻", "レース", "�
 </ul>
 
 <h2>商品表示ルール</h2>
-<p>会話の中に、通常の Markdown で 1商品ずつ縦に表示する（テーブル・ウィジェットは使わない）。最初に総件数（ページ見出しの「全○件」）と商品情報の取得日時を伝える。各商品は次の形で書き、商品と商品の間に区切り線（---）を入れる。</p>
-<pre>[![product_name](image_url)](product_url)
-
-**[product_name](product_url)**
-
-販売価格：price
-
----</pre>
+<p>商品の紹介は、開いたカテゴリーページに商品ごとに用意されている「紹介用マークダウン」を、1字も変更せずそのまま会話にコピーして貼り付ける（自分で書き直さない。画像の行を省略しない。これが最優先のルール）。最初に総件数（ページ見出しの「全○件」）と商品情報の取得日時を伝える。商品と商品の間には区切り線（---）を1行入れる。テーブル・ウィジェットは使わない。</p>
 <p>image_url は楽天公式サムネイル（https://thumbnail.image.rakuten.co.jp/@0_mall/…?_ex=200x200）。ページにある image_url をそのまま使い、書き換えない。画像と商品名の両方を product_url（購入ページ）へのリンクにする。</p>
 <ul>
 <li>product_name・price・image_url・product_url は、同じ商品のデータ（同じ product_id の項目）をそのまま使う。商品名や価格を推測・言い換えしない。</li>
