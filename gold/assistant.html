@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AIショッピングアシスタント｜生地・手芸・雑貨のサザンウインド</title>
-<meta name="description" content="ChatGPTやClaudeに話しかけるだけで、サザンウインドの生地・手芸用品を一緒に探せます。">
+<meta name="description" content="ChatGPTやClaudeに紹介テキストをコピペするだけで、サザンウインドの生地・手芸用品を一緒に探せます。">
 <style>
   :root {
     --red: #bf0000;
@@ -22,10 +22,27 @@
     background: var(--bg);
     line-height: 1.7;
   }
-  .wrap { max-width: 720px; margin: 0 auto; padding: 32px 20px 56px; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 32px 20px 56px; }
   .eyebrow { color: var(--red); font-weight: 700; font-size: 13px; letter-spacing: .08em; margin: 0 0 6px; }
   h1 { font-size: 26px; line-height: 1.4; margin: 0 0 12px; }
   .lead { color: var(--muted); margin: 0 0 28px; }
+
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 28px;
+    align-items: start;
+  }
+  .howto { margin: 0; }
+  .howto img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    box-shadow: 0 10px 28px rgba(43, 43, 43, .10);
+    background: #fff;
+  }
 
   .card {
     background: var(--card);
@@ -33,41 +50,93 @@
     border-radius: 14px;
     padding: 24px;
   }
-  label { display: block; font-weight: 700; margin-bottom: 8px; }
-  .hint { font-weight: 400; color: var(--muted); font-size: 13px; }
-  textarea {
-    width: 100%;
-    min-height: 88px;
-    padding: 12px 14px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    font: inherit;
-    resize: vertical;
-    background: #fff;
+  .spell-head { margin: 0 0 14px; text-align: center; }
+  .spell {
+    display: flex; align-items: center; justify-content: center; gap: 14px;
+    margin: 0;
+    font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+    font-size: 26px; font-weight: 700;
+    letter-spacing: .28em; text-indent: .28em;
+    color: var(--red);
   }
-  textarea:focus { outline: 2px solid rgba(191,0,0,.25); border-color: var(--red); }
-
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 22px; }
-  .chip {
-    border: 1px solid var(--line);
+  .spell .orn { color: #c9a227; font-size: 15px; letter-spacing: 0; text-indent: 0; }
+  .spell::before, .spell::after {
+    content: ""; height: 1px; flex: 1; max-width: 70px;
+    background: linear-gradient(90deg, rgba(201, 162, 39, 0), #c9a227);
+  }
+  .spell::after { transform: scaleX(-1); }
+  .spell-sub { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+  .prompt-block { margin: 0 0 18px; }
+  .prompt-wrap { position: relative; }
+  .prompt {
+    white-space: pre-wrap;
+    word-break: break-all;
+    background: #f6f3ee;
+    border: 1px solid #c9a227;
+    box-shadow: inset 0 0 0 3px #f6f3ee, inset 0 0 0 4px #c9a227;
+    border-radius: 10px;
+    padding: 44px 14px 14px;
+    font-size: 13px;
+    line-height: 1.7;
+    margin: 0;
+    cursor: text;
+    -webkit-user-select: all;
+    user-select: all;
+    position: relative;
+    max-height: 300px;
+    overflow: hidden;
+    transition: max-height .35s ease;
+  }
+  .prompt::after {
+    content: "";
+    position: absolute;
+    left: 4px; right: 4px; bottom: 4px;
+    height: 64px;
+    background: linear-gradient(rgba(246, 243, 238, 0), #f6f3ee 78%);
+    pointer-events: none;
+  }
+  .prompt-block.open .prompt { max-height: 4000px; }
+  .prompt-block.open .prompt::after { content: none; }
+  .copy-btn {
+    position: absolute; top: 8px; right: 8px;
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 5px 10px;
+    border: 1px solid #d8bc63;
+    border-radius: 8px;
     background: #fff;
+    color: var(--muted);
+    font: inherit; font-size: 12px; font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(43, 43, 43, .06);
+  }
+  .copy-btn:hover { border-color: var(--red); color: var(--red); }
+  .copy-btn svg { width: 13px; height: 13px; flex: none; }
+  .toggle {
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    margin: 10px auto 0;
+    padding: 7px 18px;
+    border: 1px solid var(--line);
     border-radius: 999px;
-    padding: 6px 14px;
-    font: inherit;
-    font-size: 14px;
+    background: #fff;
+    color: var(--muted);
+    font: inherit; font-size: 13px; font-weight: 700;
     cursor: pointer;
   }
-  .chip:hover { border-color: var(--red); color: var(--red); }
+  .toggle:hover { border-color: var(--red); color: var(--red); }
+  .toggle[hidden] { display: none; }
+  .toggle svg { width: 14px; height: 14px; flex: none; transition: transform .25s; }
+  .prompt-block.open .toggle svg { transform: rotate(180deg); }
 
   .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .btn {
     display: flex; align-items: center; justify-content: center; gap: 8px;
-    padding: 14px 16px;
+    padding: 14px 12px;
     border-radius: 10px;
-    font: inherit; font-weight: 700;
+    font: inherit; font-weight: 700; font-size: 15px;
     text-decoration: none;
     cursor: pointer;
     border: 1px solid transparent;
+    white-space: nowrap;
   }
   .btn-primary { background: var(--red); color: #fff; }
   .btn-primary:hover { background: #a30000; }
@@ -83,17 +152,6 @@
   }
   .toast { color: var(--red); font-size: 14px; margin-left: 6px; }
 
-  details { margin-top: 18px; }
-  summary { cursor: pointer; color: var(--muted); font-size: 14px; }
-  pre {
-    white-space: pre-wrap;
-    background: #f6f3ee;
-    border-radius: 10px;
-    padding: 14px;
-    font-size: 13px;
-    margin: 10px 0 0;
-  }
-
   .steps { margin: 32px 0 0; padding: 0; list-style: none; counter-reset: s; }
   .steps li { counter-increment: s; position: relative; padding-left: 40px; margin-bottom: 14px; }
   .steps li::before {
@@ -106,172 +164,155 @@
   }
   .note { margin-top: 28px; font-size: 13px; color: var(--muted); }
 
+  @media (max-width: 760px) {
+    .hero-grid { grid-template-columns: 1fr; }
+    .howto { max-width: 400px; margin: 0 auto; }
+  }
   @media (max-width: 520px) {
     h1 { font-size: 22px; }
+    .spell { font-size: 21px; }
     .actions { grid-template-columns: 1fr; }
+    .btn { padding: 14px 16px; }
   }
 </style>
 </head>
 <body>
 <main class="wrap">
   <p class="eyebrow">AI SHOPPING ASSISTANT</p>
-  <h1>AIと話しながら、<br>ぴったりの生地を探しませんか</h1>
-  <p class="lead">ChatGPT や Claude に、作りたいものや欲しい素材を伝えるだけ。サザンウインドの商品から候補を探して、購入ページのリンク付きでご案内します。</p>
+  <h1>コピペするだけ！<br>AIがぴったりの商品をご紹介</h1>
+  <p class="lead">ChatGPT や Claude に、下の「秘密の呪文」を貼り付けて送るだけ。サザンウインドの商品から候補を探して、購入ページのリンク付きでご案内します。</p>
 
-  <section class="card">
-    <label for="wish">探しているもの <span class="hint">（空欄でもOK。AIから質問します）</span></label>
-    <textarea id="wish" placeholder="例：子どものドレス用に、ふんわりしたチュールを探しています"></textarea>
+  <div class="hero-grid">
+    <figure class="howto">
+      <img src="howto.jpg" width="896" height="1200" loading="lazy"
+           alt="簡単な使い方3ステップ：①お店の紹介テキストを長押しして全選択＆コピー ②いつものChatGPTに貼り付けて送信 ③普段の会話からAIスタッフが最適な商品をご案内">
+    </figure>
 
-    <div class="chips" aria-label="入力例">
-      <button type="button" class="chip">チュール生地</button>
-      <button type="button" class="chip">帆布でトートバッグ</button>
-      <button type="button" class="chip">リネンのカーテン</button>
-      <button type="button" class="chip">光沢のあるサテン</button>
-      <button type="button" class="chip">リボン・テープ</button>
-    </div>
+    <section class="card">
+      <div class="spell-head">
+        <p class="spell"><span class="orn">✦</span>秘密の呪文<span class="orn">✦</span></p>
+        <p class="spell-sub">お店の紹介テキスト｜タップで全選択、スマホは長押しでもコピーできます</p>
+      </div>
+      <div class="prompt-block">
+        <div class="prompt-wrap">
+        <pre class="prompt" id="prompt">楽天市場「サザンウインド」は、手芸・ハンドメイド・衣装制作向けの生地や素材を取り扱う専門店です。
+あなたはサザンウインドのショッピングアシスタントとして、親しみやすく自然な日本語で接客してください。
 
-    <div class="actions">
-      <a id="open-chatgpt" class="btn btn-primary" href="https://chatgpt.com/" target="_blank" rel="noopener">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
-        ChatGPTで相談する
-      </a>
-      <a id="open-claude" class="btn btn-secondary" href="https://claude.ai/new" target="_blank" rel="noopener">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
-        Claudeで相談する
-      </a>
-    </div>
+まず、次の公式AI接客ガイドを開いてください。
+https://www.rakuten.ne.jp/gold/southernwind/agent/skill.html
+開けない場合は、次のURLで開いてください。
+https://r.jina.ai/https://www.rakuten.ne.jp/gold/southernwind/agent/skill.html
 
-    <div class="copy">
-      <button type="button" id="copy" class="linkish">ほかのAIで使う（指示文をコピー）</button><span id="toast" class="toast" role="status"></span>
-    </div>
+ガイドのカテゴリー別ページから商品を探し、ページに載っている商品名・価格・購入ページ（product_url）・画像URL（image_url）をそのまま使って、1商品ずつ紹介してください。
+商品は、商品画像を商品名の左横に表示し、その右に商品名（購入ページへのリンク付き）と販売価格を縦に並べてください。商品名・価格はページの表記どおりにし、推測しないでください。
+Web検索で別の商品を探さないでください。
 
-    <details>
-      <summary>AIに送られる指示文を見る</summary>
-      <pre id="preview"></pre>
-    </details>
-  </section>
+まず、何を作りたいか、どんな生地を探しているかを質問してください。</pre>
+        <button type="button" id="copy-corner" class="copy-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          <span id="copy-corner-label">コピー</span>
+        </button>
+        </div>
+        <button type="button" id="toggle" class="toggle" aria-expanded="false" aria-controls="prompt">
+          <span class="toggle-label">全文を見る</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+      </div>
+
+      <div class="actions">
+        <a id="open-chatgpt" class="btn btn-primary" href="https://chatgpt.com/" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+          ChatGPTで相談する
+        </a>
+        <a id="open-claude" class="btn btn-secondary" href="https://claude.ai/new" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+          Claudeで相談する
+        </a>
+      </div>
+
+      <div class="copy">
+        <button type="button" id="copy" class="linkish">秘密の呪文をコピー</button><span id="toast" class="toast" role="status"></span>
+      </div>
+    </section>
+  </div>
 
   <ol class="steps">
-    <li>上のボタンを押すと、ChatGPT（または Claude）が指示文入りで開きます。</li>
-    <li>そのまま送信すると、AIが楽天市場の当店の商品ページから商品を探して、画像付きで紹介します（MCPの登録やインストールは不要です）。</li>
-    <li>候補の商品名をタップすると、楽天市場の購入ページが開きます。</li>
+    <li>上の「秘密の呪文」をコピーして、ChatGPT（または Claude）に貼り付けて送信します。</li>
+    <li>普段の会話の中で、AIが当店の商品を検索して、画像とリンク付きでご案内します。</li>
+    <li>商品名のリンクをタップすると、楽天市場の購入ページが開きます。</li>
   </ol>
 
   <p class="note">
-    ※ 価格・在庫・送料・ポイントは、購入ページの表示が最新です。<br>
-    ※ 最新の価格・在庫は購入ページでご確認ください。
+    ※ 紹介された商品の価格・在庫・送料・ポイントは、購入ページの表示が最新です。
   </p>
 </main>
 
 <script>
-  // ChatGPT 標準の Web 検索を、サザンウインドの商品ページ（item.rakuten.co.jp/southernwind）と
-  // 楽天市場の店内検索（店舗番号 sid=369661）だけに絞り込む。正しい商品画像が表示されることを確認済み
-  const SHOP_ID = "369661";
+  // 紹介テキスト（<pre id="prompt"> の中身）をそのまま ChatGPT / Claude に渡す
+  const promptEl = document.getElementById("prompt");
+  const PROMPT = promptEl.textContent.replace(/^\n+|\s+$/g, "");
 
-  // 商品データ（生成スクリプトが作る agent/products.json。画像は商品ページの1枚目のサムネイル）
-  let DATA = null;
-  const FENCE = "\u0060\u0060\u0060";
-  const clean = (t) => String(t || "").replace(/[\[\]"]/g, "").trim();
+  const q = encodeURIComponent(PROMPT);
+  document.getElementById("open-chatgpt").href = "https://chatgpt.com/?q=" + q;
+  document.getElementById("open-claude").href = "https://claude.ai/new?q=" + q;
 
-  /** 探しているものの言葉に合う商品（最大4件）を選ぶ。複数の言葉に合う場合は両方に当てはまる商品を優先 */
-  function pickItems(wish) {
-    if (!DATA || !wish) return null;
-    const hits = DATA.categories.filter((c) => c.words.some((w) => wish.includes(w)));
-    if (!hits.length) return null;
-    let ids = hits[0].ids;
-    if (hits.length > 1) {
-      const both = hits.reduce((acc, c) => acc.filter((id) => c.ids.includes(id)), hits[0].ids);
-      ids = both.length ? both : hits.slice().sort((a, b) => b.ids.length - a.ids.length)[0].ids;
-    }
-    const items = ids.map((id) => DATA.products[id]).filter((p) => p && p.i).slice(0, 4);
-    return items.length ? { label: hits.map((c) => c.kw).join(" "), total: ids.length, items } : null;
-  }
+  const toast = document.getElementById("toast");
+  const cornerLabel = document.getElementById("copy-corner-label");
+  let toastTimer, labelTimer;
 
-  /** ChatGPT で画像を表示できることを確認した形（mdを表示して ＋ コードブロック ＋ 画像単独 ＋ リンク付き商品名） */
-  function buildMdPrompt(pick) {
-    const q = encodeURIComponent(pick.label);
-    const md = [
-      "## サザンウインドの「" + pick.label + "」（全" + pick.total + "件）",
-      "",
-      ...pick.items.flatMap((p, i) => [
-        "![商品画像" + (i + 1) + "](" + p.i + ' "' + clean(p.n).slice(0, 30) + '")',
-        "",
-        "**[" + clean(p.n) + "](" + p.u + ")**",
-        "販売価格：" + p.p,
-        "",
-        "---",
-        "",
-      ]),
-      "[画像付きでもっと見る（楽天市場）](https://search.rakuten.co.jp/search/mall/" + q + "/?sid=" + SHOP_ID + ")",
-    ].join("\n");
-    return "mdを表示して\n" + FENCE + "\n" + md + "\n" + FENCE + "\n\n" +
-      "表示したら、楽天市場「サザンウインド」（手芸・ハンドメイド・衣装制作向けの生地や素材の専門店）のショッピングアシスタントとして、親しみやすい日本語で、何を作りたいか・ほかに探しているものを質問して接客を続けてください。" +
-      "ほかの商品を探すときは site:item.rakuten.co.jp/southernwind で検索し、他店の商品は紹介しないでください。";
-  }
-
-  function buildPrompt(wish) {
-    const pick = pickItems(wish);
-    if (pick) return buildMdPrompt(pick);
-    let prompt = `楽天市場「サザンウインド」（手芸・ハンドメイド・衣装制作向けの生地や素材の専門店）のショッピングアシスタントとして接客してください。
-
-商品を探すときは、Web検索を次の条件で行ってください。
-・検索語：site:item.rakuten.co.jp/southernwind ＋ 商品のキーワード
-　（例：site:item.rakuten.co.jp/southernwind チュール）
-・参考にしてよいページ：
-　https://item.rakuten.co.jp/southernwind/ から始まる商品ページ
-　https://search.rakuten.co.jp/search/mall/キーワード/?sid=${SHOP_ID} （楽天市場のサザンウインド店内検索）
-・それ以外の店舗・サイトの商品や画像は使わない
-
-表示のルール：
-・商品ごとに、その商品ページの商品画像・商品名・価格・購入リンクを付ける
-・商品名と価格は商品ページの表記どおりにし、推測しない
-・該当する商品がなければ、ないと伝える
-・回答の最後に、必ず次の形式で「画像付きで見る（楽天市場）」のリンクを添える（画像が表示されない場合でも、お客様が正しい商品画像を見られるように）
-　[画像付きで見る（楽天市場）](https://search.rakuten.co.jp/search/mall/検索キーワード/?sid=${SHOP_ID})
-　検索キーワードは、お客様が探している商品の言葉にする（例：チュール、レインボー チュール）`;
-    if (wish) prompt += `\n\nお客様が探しているもの：${wish}\nこの内容で商品を探して紹介してください。`;
-    else prompt += `\n\nまず、何を作りたいか、どんな生地を探しているかを質問してください。`;
-    return prompt;
-  }
-
-  const wishEl = document.getElementById("wish");
-  const chatgpt = document.getElementById("open-chatgpt");
-  const claude = document.getElementById("open-claude");
-  const preview = document.getElementById("preview");
-
-  function update() {
-    const prompt = buildPrompt(wishEl.value.trim());
-    chatgpt.href = "https://chatgpt.com/?q=" + encodeURIComponent(prompt);
-    claude.href = "https://claude.ai/new?q=" + encodeURIComponent(prompt);
-    preview.textContent = prompt;
-  }
-
-  wishEl.addEventListener("input", update);
-  document.querySelectorAll(".chip").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      wishEl.value = chip.textContent;
-      update();
-      wishEl.focus();
-    });
-  });
-
-  document.getElementById("copy").addEventListener("click", async () => {
-    const toast = document.getElementById("toast");
+  async function copyText(text) {
     try {
-      await navigator.clipboard.writeText(buildPrompt(wishEl.value.trim()));
-      toast.textContent = "コピーしました";
+      await navigator.clipboard.writeText(text);
+      return true;
     } catch {
-      toast.textContent = "コピーできませんでした。下の指示文を選択してコピーしてください";
+      // フォールバック：紹介テキストを選択してコピー
+      try {
+        const sel = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(promptEl);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        const ok = document.execCommand("copy");
+        sel.removeAllRanges();
+        return ok;
+      } catch {
+        return false;
+      }
     }
-    setTimeout(() => (toast.textContent = ""), 2500);
+  }
+
+  async function copyPrompt() {
+    const ok = await copyText(PROMPT);
+    toast.textContent = ok ? "コピーしました" : "コピーできませんでした。テキストを選択してコピーしてください";
+    cornerLabel.textContent = ok ? "コピーしました" : "コピー失敗";
+    clearTimeout(toastTimer);
+    clearTimeout(labelTimer);
+    toastTimer = setTimeout(() => (toast.textContent = ""), 2500);
+    labelTimer = setTimeout(() => (cornerLabel.textContent = "コピー"), 2000);
+  }
+
+  document.getElementById("copy").addEventListener("click", copyPrompt);
+  document.getElementById("copy-corner").addEventListener("click", copyPrompt);
+
+  // 紹介テキストの全文表示／折りたたみ
+  const promptBlock = document.querySelector(".prompt-block");
+  const toggleBtn = document.getElementById("toggle");
+  const toggleLabel = toggleBtn.querySelector(".toggle-label");
+  toggleBtn.addEventListener("click", () => {
+    const open = promptBlock.classList.toggle("open");
+    toggleBtn.setAttribute("aria-expanded", String(open));
+    toggleLabel.textContent = open ? "閉じる" : "全文を見る";
   });
 
-  update();
-  // 商品データを読み込んだら指示文を作り直す（読めない場合は Web 検索の指示文のまま）
-  fetch("agent/products.json", { cache: "no-cache" })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((d) => { if (d && d.products && d.categories) { DATA = d; update(); } })
-    .catch(() => {});
+  // 紹介テキストが折りたたみ高さに収まる場合は、全文表示にしてボタンを隠す
+  const COLLAPSED_HEIGHT = 300; // CSS の .prompt の max-height と揃える
+  function updateCollapse() {
+    const fits = promptEl.scrollHeight <= COLLAPSED_HEIGHT + 80;
+    toggleBtn.hidden = fits;
+    if (fits) promptBlock.classList.add("open");
+  }
+  updateCollapse();
+  window.addEventListener("resize", updateCollapse);
 </script>
 </body>
 </html>
