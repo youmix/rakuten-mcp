@@ -13,7 +13,7 @@
  *   # B) 公開 MCP（Workers）からキーワードごとに最大20件ずつ集める（認証情報不要・テスト用）
  *   node tools/build-gold.mjs --source worker [--mcp-url https://.../mcp/<token>]
  *
- * 出力: gold/agent/skill.html, gold/agent/items.html, gold/agent/c/<slug>.html
+ * 出力: gold/agent/skill.html, gold/agent/items.html, gold/agent/top.html, gold/agent/c/<slug>.html
  * 既存の MCP / Workers / 検索処理には一切変更を加えない（読み取りのみ）。
  */
 
@@ -22,6 +22,7 @@ import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NIHONGO_STYLE, NIHONGO_LICENSE, NIHONGO_SOURCE } from "../src/nihongo.ts";
+import { topPage } from "./gold-top.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "gold", "agent");
@@ -38,6 +39,9 @@ const GROUPS = [
   ["雑貨", [["アクセサリーケース", "accessory-case"], ["造花", "artificial-flower"], ["ポスト", "mailbox"], ["収納", "storage"], ["スプレーガン", "spray-gun"]]],
   ["色・柄・用途", [["レインボー", "rainbow", ["虹"]], ["ハート", "heart"], ["レッド", "red", ["赤"]], ["衣装", "costume", ["コスプレ"]], ["人形", "doll", ["ドール", "ぬいぐるみ"]]]],
 ];
+// カテゴリーから外す商品（商品名の後ろに検索用の語として入っているだけの別素材など）。値は商品名に含まれる語
+const EXCLUDE = { 帆布: ["麻風"] };
+const excluded = (kw, title) => (EXCLUDE[kw] ?? []).some((w) => title.includes(w));
 const reader = (url) => url; // AI には楽天GOLDのページを直接読ませる（Jina Reader は使わない）
 const pageUrl = (slug) => `${GOLD_BASE}/c/${slug}.html`;
 const KEYWORDS = GROUPS.flatMap(([, ks]) => ks);
@@ -296,7 +300,7 @@ function skillPage(counts, total, generatedAt, sourceNote) {
 <li>お客様が答えたら、色・素材・質感などを重ねて質問せず、すぐに該当するカテゴリーの商品一覧を表示する。</li>
 <li>下の「カテゴリー別の商品一覧」から該当するページを開く。リンクは楽天GOLDのページ（https://www.rakuten.ne.jp/gold/southernwind/agent/…）を直接開く。r.jina.ai などの変換サービスは使わない。URL を推測して組み立てない。</li>
 <li>開いたページの商品データ（product_id・product_name・price・image_url・product_url など）から、合う商品を選ぶ。</li>
-<li>上位4商品を1商品ずつ紹介する。各商品は、商品画像を左に、商品名（product_url へのリンク）と販売価格を右に並べる。</li>
+<li>上位4商品を1商品ずつ紹介する。各商品は、商品画像を左に、商品名（product_url へのリンク）と販売価格を右に並べる。Claude は、価格を表示せず、商品名の下に「🛒 購入ページ」（product_url へのリンク）を添える。</li>
 <li>必要に応じて、生地の選び方や作り方のコツを短く添える（一般的な話は「一般的に」と断る）。</li>
 </ol>
 
@@ -317,12 +321,11 @@ ${use("カーテン・インテリア", ["リネン", "綿麻", "レース", "�
 </ul>
 
 <h2>商品表示ルール</h2>
-<p>商品の紹介は、開いたカテゴリーページの商品データ（product_name・price・product_url）を使い、1商品ずつ、商品画像を左に、商品名（product_url へのリンク）と販売価格を右に並べて表示する（これが最優先のルール）。商品画像は、「楽天市場 サザンウインド ＋ 商品名の先頭部分（色数・素材・幅など、その商品を見分けられる語）」で画像検索し、掲載元が楽天市場のサザンウインドの商品ページ（item.rakuten.co.jp/southernwind/）で、その商品名と一致する画像だけを表示する。他店舗・別商品・服などの完成品の画像は使わない。カテゴリーページの「紹介用マークダウン」はお客様がコピーして使うためのもので、AIはそれをコピーして返さない。取得日時・データの出どころ・表示形式などの注意書きは書かない。テーブル・ウィジェットは使わない。</p>
+<p>商品の紹介は、開いたカテゴリーページの商品データ（product_name・price・product_url）を使い、1商品ずつ、商品画像を左に、商品名（product_url へのリンク）と販売価格を右に並べて表示する（これが最優先のルール）。Claude は、価格を表示せず、商品名の下に「🛒 購入ページ」（product_url へのリンク。絵文字の🛒も付ける）を添え、1商品ずつ「その商品の画像検索 → 商品名と🛒 購入ページ」の順に書いてから次の商品に進む（画像検索を先にまとめない）。商品画像は、商品名の先頭部分（色数・素材・幅など、その商品を見分けられる語）で画像検索し（ChatGPT は「楽天市場 サザンウインド ＋ 商品名の先頭部分」、Claude は「site:item.rakuten.co.jp/southernwind ＋ 商品名の先頭部分」で検索する）、掲載元が楽天市場のサザンウインドの商品ページ（item.rakuten.co.jp/southernwind/）で、その商品名と一致する画像だけを、1商品につき1枚だけ表示する。他店舗・別商品・服などの完成品の画像は使わない。カテゴリーページの「紹介用マークダウン」はお客様がコピーして使うためのもので、AIはそれをコピーして返さない。取得日時・データの出どころ・表示形式などの注意書きは書かない。テーブル・ウィジェットは使わない。</p>
 <p>（参考）image_url は楽天公式サムネイル（https://thumbnail.image.rakuten.co.jp/@0_mall/…?_ex=200x200）。紹介用マークダウンの画像の行は ![商品画像](image_url) の形（image_url は ?_ex=200x200 付きのサムネイルのまま。リンクで囲まない）にし、その下の商品名を product_url（購入ページ）へのリンクにする。</p>
 <ul>
 <li>product_name・price・image_url・product_url は、同じ商品のデータ（同じ product_id の項目）をそのまま使う。商品名や価格を推測・言い換えしない。</li>
 <li>必ずサザンウインドの商品データを使い、他店舗の商品を混ぜない。</li>
-<li>price が「取得できませんでした」の商品は、価格を取得できなかったと明記する。</li>
 <li>サイズ・素材・説明は、お客様に聞かれたときや選ぶのに役立つときだけ添える（「記載なし」なら書かない。material・size は商品名から読み取った参考情報）。</li>
 <li>送料無料と書いてよいのは free_shipping が「あり」の商品だけ。</li>
 <li>商品画像は、上の「商品表示ルール」の方法で画像検索した、その商品自身の画像だけを使う。別の商品の画像や、AIで作った画像は使わない。</li>
@@ -362,7 +365,7 @@ for (const k of KEYWORDS) {
   // 検索での順位があればその順、続けて商品名にキーワードを含むほかの商品
   const ranked = (RANKS[kw] ?? []).map((id) => byId.get(id)).filter(Boolean);
   const seen = new Set(ranked.map((p) => p.manageNumber));
-  const list = [...ranked, ...all.filter((p) => !seen.has(p.manageNumber) && matches(p.title, k))];
+  const list = [...ranked, ...all.filter((p) => !seen.has(p.manageNumber) && matches(p.title, k))].filter((p) => !excluded(kw, p.title));
   counts[kw] = list.length;
   if (list.length) catalog.push({ kw, slug, words: [kw, ...(k[2] ?? [])], ids: list.map((p) => p.manageNumber) });
   if (list.length) await writeFile(join(OUT, "c", `${slug}.html`), categoryPage(kw, slug, list, generatedAt, sourceNote));
@@ -386,4 +389,6 @@ await writeFile(
   join(OUT, "products.json"),
   JSON.stringify({ generatedAt, shopId: "369661", products, categories: catalog }),
 );
-console.log(`出力: ${OUT}  （skill.html, items.html, c/*.html ${Object.values(counts).filter(Boolean).length}ページ, 商品 ${all.length}件）`);
+// 秘密の呪文に直接書くページ（カテゴリーごとの上位4商品）
+await writeFile(join(OUT, "top.html"), topPage(catalog, products, generatedAt));
+console.log(`出力: ${OUT}  （skill.html, items.html, top.html, c/*.html ${Object.values(counts).filter(Boolean).length}ページ, 商品 ${all.length}件）`);
