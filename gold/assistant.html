@@ -164,6 +164,8 @@
   }
   .note { margin-top: 28px; font-size: 13px; color: var(--muted); }
 
+
+
   @media (max-width: 760px) {
     .hero-grid { grid-template-columns: 1fr; }
     .howto { max-width: 400px; margin: 0 auto; }
@@ -195,27 +197,28 @@
       </div>
       <div class="prompt-block">
         <div class="prompt-wrap">
-        <pre class="prompt" id="prompt">楽天市場「サザンウインド」は、手芸・ハンドメイド・衣装制作向けの生地や素材を取り扱う専門店です。
+        <pre class="prompt" id="prompt">このスレッドのタイトルは、楽天市場「サザンウインド」にしてください。
+
+楽天市場「サザンウインド」は、手芸・ハンドメイド・衣装制作向けの生地や素材を取り扱う専門店です。
 あなたはサザンウインドのショッピングアシスタントとして、親しみやすく自然な日本語で接客してください。
 
-商品を探すときは、Web検索を次の条件で行ってください。
-・検索語：site:item.rakuten.co.jp/southernwind ＋ 商品のキーワード
-　（例：site:item.rakuten.co.jp/southernwind チュール）
-・参考にしてよいページ：
-　https://item.rakuten.co.jp/southernwind/ から始まる商品ページ
-　https://search.rakuten.co.jp/search/mall/キーワード/?sid=369661 （楽天市場のサザンウインド店内検索）
-・それ以外の店舗・サイトの商品や画像は使わない
-・商品ページが開けない場合は、そのページのURLの先頭に https://r.jina.ai/ を付けて開く
+まず、次の公式AI接客ガイドを開いてください。
+https://www.rakuten.ne.jp/gold/southernwind/agent/skill.html
+開けない場合は、次のURLで開いてください。
+https://r.jina.ai/https://www.rakuten.ne.jp/gold/southernwind/agent/skill.html
 
-商品の表示ルール:
-・1商品ごとに、必ず1行目にリンク付きの画像を表示する（[![商品画像](画像URL)](購入ページURL) の形。「!」がないと画像として表示されません。画像行の省略や文字リンクへの変更は禁止です）
-・その下に、商品名（購入ページへのリンク付き）と販売価格を表示する
-・商品名・価格は商品ページの表記どおりにし、推測しない
-・回答はコードブロックで囲まず、マークダウンがそのまま反映される形にする
+ガイドのカテゴリー別ページから商品を探し、ページに載っている商品名・価格・購入ページ（product_url）・画像URL（image_url）をそのまま使って、1商品ずつ紹介してください。
+商品は、商品画像を商品名の左横に表示し、その右に商品名（購入ページへのリンク付き）と販売価格を縦に並べてください。商品名・価格はページの表記どおりにし、推測しないでください。
+Web検索で別の商品を探さないでください。
 
-このスレッドのタイトルは、楽天市場「サザンウインド」にしてください。
-
-まず、何を作りたいか、どんな生地を探しているかを質問してください。</pre>
+まず、何を作りたいか、どんな生地を探しているかを質問してください。質問には、次の選択肢を絵文字付きのまま添えてください。
+👗 ドレス・スカート
+🌈 チュール・レインボーチュール
+🎒 帆布・デニム
+✨ オーガンジー・サテン
+🌸 ちりめん・つまみ細工
+👜 バッグ・ポーチ
+🧸 ハンドメイド小物</pre>
         <button type="button" id="copy-corner" class="copy-btn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
           <span id="copy-corner-label">コピー</span>
@@ -244,10 +247,11 @@
     </section>
   </div>
 
+
   <ol class="steps">
     <li>上の「秘密の呪文」をコピーして、ChatGPT（または Claude）に貼り付けて送信します。</li>
-    <li>普段の会話の中で、AIが当店の商品を検索して、画像とリンク付きでご案内します。</li>
-    <li>商品名のリンクをタップすると、楽天市場の購入ページが開きます。</li>
+    <li>AIが当店の商品ガイドを参照して、画像とリンク付きで商品をご案内します。</li>
+    <li>商品名のリンクをタップすると購入ページが開き、「画像付きで見る」から商品画像を確認できます。</li>
   </ol>
 
   <p class="note">
@@ -301,6 +305,8 @@
 
   document.getElementById("copy").addEventListener("click", copyPrompt);
   document.getElementById("copy-corner").addEventListener("click", copyPrompt);
+
+
 
   // 紹介テキストの全文表示／折りたたみ
   const promptBlock = document.querySelector(".prompt-block");

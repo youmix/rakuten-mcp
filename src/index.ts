@@ -63,7 +63,17 @@ const DISPLAY_RULES = `【商品データ】search_items・get_item はパース
 【データの扱い】
 - 値はそのまま使い、書き換えや推測による補完をしない（在庫・税込額・送料・素材・サイズなど、JSON にない情報を作らない）。
 - 画像は imageUrl だけを使う。画像検索の画像や別商品の画像、AIで作った画像で代用しない。
-- 送料無料と言ってよいのは shippingText が「送料無料」のときだけ。「不明」なら購入ページでの確認を案内する。`;
+- 送料無料と言ってよいのは shippingText が「送料無料」のときだけ。「不明」なら購入ページでの確認を案内する。
+
+【商品の表示（最重要）】
+- 1商品ごとに、次の形で縦に表示する（コードブロックで囲まない。マークダウンがそのまま反映される形にする）:
+  [![商品画像](imageUrl)](itemUrl)
+
+  **[name](itemUrl)**
+
+  販売価格：priceText
+- 1行目の画像は必ず imageUrl（元画像URL）と itemUrl（商品リンク）をそのまま使う。画像の行を省略したり、文字リンクに変えたり、URLを書き換えたりしない。imageUrl が空文字の商品だけ画像の行を省く。
+- 商品と商品の間には区切り線（---）を1行入れる。`;
 
 const SERVER_INSTRUCTIONS = `楽天市場「${SHOP_NAMES}」店の公式商品検索サーバーです。生地・手芸用品・手芸道具・雑貨の専門店です。
 
@@ -121,6 +131,7 @@ const TOOLS = [
       "返却: keyword・total（総件数）・offset・shown・nextOffset（続きの開始位置。null なら全件取得済み）・items[]。" +
       "items[] の各商品: name（商品名）・itemUrl（楽天の購入ページURL）・imageUrl（楽天の実際の商品画像URL。なければ空文字）・priceText（公開SKUの最低〜最高。税込/税別を付記）・size・material（RMS の attributes/specs 優先、なければ商品名。なければ空文字）・shippingText（送料無料 / 送料別 / SKUにより異なる / 不明）。" +
       "複合的な依頼（例: レインボーチュール）は修飾語と商品種別をスペースで区切って両方を keyword に入れる（例: \"レインボー チュール\"）。複数語はすべてを商品名に含む商品だけを返す。1回に最大4件。続きは同じ keyword で offset=nextOffset。件数が少なくても無関係な商品で補わない。値はそのまま使い、推測で補わない。画像は imageUrl のみ使い、別の画像で代用しない。" +
+      "表示は1商品ごとに [![商品画像](imageUrl)](itemUrl) → **[name](itemUrl)** → 販売価格：priceText の順（画像行を省略しない。コードブロックで囲まない）。" +
       NIHONGO_TOOL_NOTE,
     inputSchema: {
       type: "object",

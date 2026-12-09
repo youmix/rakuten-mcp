@@ -38,8 +38,7 @@ const GROUPS = [
   ["雑貨", [["アクセサリーケース", "accessory-case"], ["造花", "artificial-flower"], ["ポスト", "mailbox"], ["収納", "storage"], ["スプレーガン", "spray-gun"]]],
   ["色・柄・用途", [["レインボー", "rainbow", ["虹"]], ["ハート", "heart"], ["レッド", "red", ["赤"]], ["衣装", "costume", ["コスプレ"]], ["人形", "doll", ["ドール", "ぬいぐるみ"]]]],
 ];
-const JINA = "https://r.jina.ai/";
-const reader = (url) => JINA + url; // AI 向けの取得経路（購入URL・画像URLには使わない）
+const reader = (url) => url; // AI には楽天GOLDのページを直接読ませる（Jina Reader は使わない）
 const pageUrl = (slug) => `${GOLD_BASE}/c/${slug}.html`;
 const KEYWORDS = GROUPS.flatMap(([, ks]) => ks);
 const matches = (title, [kw, , alts = []]) => [kw, ...alts].some((w) => title.includes(w));
@@ -223,7 +222,7 @@ ${data.map(([k, v]) => `<li>${k}: ${esc(v)}</li>`).join("\n")}
 </ul>
 <p><a href="${esc(p.url)}">楽天市場で購入する</a>${p.image ? ` ｜ <a href="${esc(p.image)}">商品画像を開く</a>` : ""}</p>
 ${p.image ? `<h4>紹介用マークダウン（AIはこのままコピーして使う）</h4>
-<pre class="md">[![${esc(p.title)}](${esc(p.image)})](${esc(p.url)})
+<pre class="md">![商品画像](${esc(p.image)})
 
 **[${esc(p.title)}](${esc(p.url)})**
 
@@ -256,9 +255,17 @@ function categoryPage(kw, slug, list, generatedAt, sourceNote) {
   const top = list.slice(0, 4);
   const rest = list.slice(4);
   const block = (arr, start) => arr.map((p, i) => card(p, start + i, kw)).join("\n<hr>\n");
+  const md = top
+    .filter((p) => p.image)
+    .map((p) =>
+      `![商品画像](${esc(p.image)})\n\n**[${esc(p.title)}](${esc(p.url)})**\n\n販売価格：${esc(p.priceText ?? "価格を取得できませんでした")}`,
+    )
+    .join("\n\n---\n\n");
   const body = `<h1>「${esc(kw)}」の商品（全${list.length}件）</h1>
 <p class="fetched">商品情報の取得日時: ${esc(generatedAt)}（日本時間）｜${esc(sourceNote)}</p>
 <p class="muted">楽天市場 サザンウインド（サザンウィンド / Southern Wind）。価格・在庫・送料・ポイントは購入ページの表示が最新です。</p>
+<h2>紹介用マークダウン（上位4商品・AIはこのままコピーして表示する）</h2>
+<pre class="md">${md}</pre>
 <h2>上位4商品</h2>
 ${block(top, 1)}
 ${rest.length ? `<h2>ほかの商品（${rest.length}件）</h2>\n${block(rest, 5)}` : ""}
@@ -287,9 +294,9 @@ function skillPage(counts, total, generatedAt, sourceNote) {
 <ol>
 <li>お客様に、何を作りたいかを質問する（最初のメッセージで分かっていれば聞き返さない）。</li>
 <li>用途や、希望する色・素材・質感を必要に応じて確認する。</li>
-<li>下の「カテゴリー別の商品一覧」から該当するページを開く。リンクは Jina Reader 経由（https://r.jina.ai/…）なので、そのまま開く。URL を推測して組み立てない。</li>
+<li>下の「カテゴリー別の商品一覧」から該当するページを開く。リンクは楽天GOLDのページ（https://www.rakuten.ne.jp/gold/southernwind/agent/…）を直接開く。r.jina.ai などの変換サービスは使わない。URL を推測して組み立てない。</li>
 <li>開いたページの商品データ（product_id・product_name・price・image_url・product_url など）から、合う商品を選ぶ。</li>
-<li>上位4商品を、下の「商品表示ルール」の形（リンク付き画像 → リンク付き商品名 → 販売価格 → 区切り線）で1商品ずつ縦に表示する。</li>
+<li>上位4商品は、開いたページ先頭の「紹介用マークダウン」を1字も変更せずそのままコピーして表示する（書き換えない）。</li>
 <li>必要に応じて、生地の選び方や作り方のコツを短く添える（一般的な話は「一般的に」と断る）。</li>
 </ol>
 
@@ -310,8 +317,8 @@ ${use("カーテン・インテリア", ["リネン", "綿麻", "レース", "�
 </ul>
 
 <h2>商品表示ルール</h2>
-<p>商品の紹介は、開いたカテゴリーページに商品ごとに用意されている「紹介用マークダウン」を、1字も変更せずそのまま会話にコピーして貼り付ける（自分で書き直さない。画像の行を省略しない。これが最優先のルール）。最初に総件数（ページ見出しの「全○件」）と商品情報の取得日時を伝える。商品と商品の間には区切り線（---）を1行入れる。テーブル・ウィジェットは使わない。</p>
-<p>image_url は楽天公式サムネイル（https://thumbnail.image.rakuten.co.jp/@0_mall/…?_ex=200x200）。ページにある image_url をそのまま使い、書き換えない。画像と商品名の両方を product_url（購入ページ）へのリンクにする。</p>
+<p>商品の紹介は、開いたカテゴリーページの先頭にある「紹介用マークダウン（上位4商品）」を、1字も変更せずそのまま会話にコピーして表示する（コードブロックで囲まない。自分で書き直さない。画像の行を省略しない。これが最優先のルール）。最初に総件数（ページ見出しの「全○件」）と商品情報の取得日時を一言添える。上位4商品以外を紹介するときは、各商品セクションに用意されている「紹介用マークダウン」を同じくそのままコピーする。商品と商品の間には区切り線（---）を1行入れる。紹介の最後には、開いたカテゴリーページへのリンクを「画像付きで見る（楽天市場）」として必ず添える（チャットによってはインライン画像が表示されないため）。テーブル・ウィジェットは使わない。</p>
+<p>image_url は楽天公式サムネイル（https://thumbnail.image.rakuten.co.jp/@0_mall/…?_ex=200x200）。ページにある image_url をそのまま使い、書き換えない。紹介用マークダウンの画像の行は ![商品画像](image_url) の形（image_url は ?_ex=200x200 付きのサムネイルのまま。リンクで囲まない）にし、その下の商品名を product_url（購入ページ）へのリンクにする。</p>
 <ul>
 <li>product_name・price・image_url・product_url は、同じ商品のデータ（同じ product_id の項目）をそのまま使う。商品名や価格を推測・言い換えしない。</li>
 <li>必ずサザンウインドの商品データを使い、他店舗の商品を混ぜない。</li>
