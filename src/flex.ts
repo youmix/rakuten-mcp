@@ -71,8 +71,10 @@ function cardToBubble(card: ProductCard): object {
 /**
  * カテゴリー別の商品一覧（1バブル・最大4件）。
  * 各行は左に80pxの商品画像、右に購入ページへリンクした商品名・価格・サイズ/素材を並べる。
+ * categoryUrl を渡すと末尾に楽天のカテゴリーページ（全商品一覧）へのリンクを置く。
+ * URLそのものは表示せず、タップで開く形にする。
  */
-export function categoryProductList(cards: ProductCard[]): FlexMessage | null {
+export function categoryProductList(cards: ProductCard[], categoryUrl?: string): FlexMessage | null {
   const selected = cards.slice(0, 4);
   if (!selected.length) return null;
   const contents: object[] = [];
@@ -80,6 +82,7 @@ export function categoryProductList(cards: ProductCard[]): FlexMessage | null {
     if (index) contents.push({ type: "separator", margin: "lg", color: "#eeeeee" });
     contents.push(categoryProductRow(card, index > 0));
   }
+  if (categoryUrl) contents.push(...categoryPageLink(categoryUrl));
   return {
     type: "flex",
     altText: `カテゴリーの商品を${selected.length}件表示しています`,
@@ -88,6 +91,25 @@ export function categoryProductList(cards: ProductCard[]): FlexMessage | null {
       body: { type: "box", layout: "vertical", contents },
     },
   };
+}
+
+/** 商品一覧の末尾に置く「全商品を見る」リンク。URLは action.uri の奥に隠れる。 */
+function categoryPageLink(categoryUrl: string): object[] {
+  return [
+    { type: "separator", margin: "lg", color: "#eeeeee" },
+    {
+      type: "text",
+      text: "このカテゴリーの商品をすべて見る",
+      wrap: true,
+      size: "sm",
+      color: "#1769aa",
+      decoration: "underline",
+      margin: "md",
+      align: "center",
+      gravity: "center",
+      action: { type: "uri", label: "開く", uri: categoryUrl },
+    },
+  ];
 }
 
 function categoryProductRow(card: ProductCard, separated: boolean): object {

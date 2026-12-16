@@ -29,7 +29,7 @@ import {
   type QuickReply,
   type RmsCategoryTarget,
 } from "./line-categories";
-import { fetchRmsCategoryTree, findRmsCategory, visibleRmsCategories, type RmsCategory } from "./rms-categories";
+import { fetchRmsCategoryTree, findRmsCategory, rmsCategoryPageUrl, visibleRmsCategories, type RmsCategory } from "./rms-categories";
 
 const LINE_API_BASE = "https://api.line.me/v2/bot";
 // OpenAI 互換のチャット補完 API。既定はさくらのAI Engine（OpenRouter なら https://openrouter.ai/api/v1）
@@ -363,7 +363,8 @@ async function respondWithRmsCategories(
         offset: target.offset,
         limit: 4,
       });
-      const text = rmsCategoryProductsMessage(path, match.category.categoryId, parentId, result);
+      const categoryUrl = rmsCategoryPageUrl(env.SHOP_URL, match.category.categoryId);
+      const text = rmsCategoryProductsMessage(path, match.category.categoryId, parentId, categoryUrl, result);
       const cards: ProductCard[] = result.items.map((item) => ({
         name: item.name,
         itemUrl: item.itemUrl,
@@ -372,7 +373,7 @@ async function respondWithRmsCategories(
         size: item.size || undefined,
         material: item.material || undefined,
       }));
-      const flex = categoryProductList(cards);
+      const flex = categoryProductList(cards, categoryUrl);
       messages = [text];
       if (flex) {
         const flexOut = flex as FlexMessageOut;

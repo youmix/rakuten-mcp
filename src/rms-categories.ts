@@ -92,3 +92,13 @@ export function findRmsCategory(
   }
   return null;
 }
+
+/**
+ * お客様向けの楽天市場 店舗内カテゴリーページ。
+ * 正式URLはカテゴリーIDを10桁ゼロ埋めした形式（例: c/0000000160）。
+ * RMS APIが返すIDをそのまま使う c/160 は404になるため、必ずゼロ埋めする。
+ * URLは画面に表示せず、リンク（タップで開く）としてだけ使う。
+ */
+export function rmsCategoryPageUrl(shop: string, categoryId: string): string {
+  return `https://item.rakuten.co.jp/${encodeURIComponent(shop)}/c/${categoryId.padStart(10, "0")}`;
+}

@@ -4,7 +4,8 @@ import { findRmsCategory, visibleRmsCategories, type RmsCategory } from "./rms-c
 
 export type QuickReplyAction =
   | { type: "message"; label: string; text: string }
-  | { type: "postback"; label: string; data: string; displayText?: string };
+  | { type: "postback"; label: string; data: string; displayText?: string }
+  | { type: "uri"; label: string; uri: string };
 
 export type QuickReply = { items: { type: "action"; action: QuickReplyAction }[] };
 
@@ -60,6 +61,11 @@ function postbackItem(label: string, categoryId: string | null, offset = 0, disp
       ...(displayText ? { displayText: truncate(displayText, 300) } : {}),
     },
   };
+}
+
+/** Quick Reply に置く「ページを開く」ボタン。URLは label の奥に隠れる（画面にURLを出さない）。 */
+function uriItem(label: string, uri: string): QuickReply["items"][number] {
+  return { type: "action", action: { type: "uri", label: truncate(label, LABEL_MAX_CHARS), uri } };
 }
 
 /**
@@ -120,17 +126,24 @@ export interface RmsCategoryProductPage {
   nextOffset: number | null;
 }
 
-/** 末端カテゴリーの商品Flexに添える案内と、続き・戻るのQuick Reply。 */
+/**
+ * 末端カテゴリーの商品Flexに添える案内と、続き・戻るのQuick Reply。
+ * categoryUrl は楽天のカテゴリーページ（全商品一覧）。商品0件のときは Quick Reply で案内する。
+ */
 export function rmsCategoryProductsMessage(
   path: string,
   categoryId: string,
   parentId: string | null,
+  categoryUrl: string,
   result: RmsCategoryProductPage
 ): CategoryTextMessage {
   const range = result.shown ? `${result.offset + 1}〜${result.offset + result.shown}件目` : "0件";
   const items: QuickReply["items"] = [];
   if (result.nextOffset != null) {
     items.push(postbackItem("もっと見せて", categoryId, result.nextOffset, "もっと見せて"));
+  }
+  if (!result.shown && categoryUrl) {
+    items.push(uriItem("カテゴリーページを見る", categoryUrl));
   }
   items.push(postbackItem("戻る", parentId));
   if (parentId != null) items.push(postbackItem("大分類へ", null));
