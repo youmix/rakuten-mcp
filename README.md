@@ -65,17 +65,23 @@ OpenRouter を使う場合は `AI_API_BASE = "https://openrouter.ai/api/v1"`・`
 
 ### リッチメニュー（トーク画面下部の「問い合わせ / カテゴリー / 特典」）
 トーク画面下部に3列のメニュー（リッチメニュー）を表示する。画像は `assets/line-richmenu.png`（2500×843、
-元は `assets/line-richmenu.svg`）。「問い合わせ」はタップで定型文が送信され AI ボットが応答、
-「カテゴリー」は「生地(種類で選ぶ)」一覧、「特典」は GOLD の特典ページ（`gold/tokuten.html`）を開く。
+元は `assets/line-richmenu.svg`）。3つともメッセージ送信アクションで、タップすると定型文が送信され
+AIボットが**チャット内で**応答する（外部リンクには飛ばさない）。定型文と応答内容:
+
+| タップ | 送信される定型文 | AIボットの応答 |
+|---|---|---|
+| 問い合わせ | 「お問い合わせをしたいです」 | お問い合わせ内容をヒアリング |
+| カテゴリー | 「カテゴリーを教えて」 | 素材・種類・店舗トップのリンク案内＋商品探しへ誘導 |
+| 特典 | 「特典を教えて」 | LINE / レビュー / メルマガの特典を紹介 |
+
+応答の内容（リンク先・特典の文言）は wrangler.toml の `LINE_SYSTEM_PROMPT` の
+「リッチメニューの定型メッセージへの対応」で変更する（変更後 `npx wrangler deploy`）。
 
 ```bash
-# 1. 特典ページ（gold/tokuten.html）を RMS の GOLD ファイルマネージャーでアップロード
-#    → https://www.rakuten.ne.jp/gold/southernwind/tokuten.html
-# 2. リッチメニューを適用（画像の差し替え・リンク先変更時も同じコマンドで再適用）
+# リッチメニューを適用（画像・定型文の変更時も同じコマンドで再適用）
 LINE_CHANNEL_ACCESS_TOKEN="（チャネルアクセストークン）" node scripts/line-richmenu.mjs
 ```
 
-リンク先の変更は scripts/line-richmenu.mjs の `CATEGORY_URL` / `TOKUTEN_URL` を編集する。
 画像を変えるときは `assets/line-richmenu.svg` を編集して PNG を再生成する（2500×843 固定）:
 
 ```bash

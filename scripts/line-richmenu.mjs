@@ -6,10 +6,8 @@
  *   LINE_CHANNEL_ACCESS_TOKEN="（Messaging API のチャネルアクセストークン）" node scripts/line-richmenu.mjs
  *
  * - 画像は assets/line-richmenu.png（2500×843 固定。LINE の仕様）を使う
- * - 「問い合わせ」: タップすると「お問い合わせがあります」と送信され、AIボットが応答する
- * - 「カテゴリー」: 楽天の「生地(種類で選ぶ)」一覧を開く
- * - 「特典」: GOLD の特典ページ（gold/tokuten.html）を開く
- * - リンク先を変えるときは下の CATEGORY_URL / TOKUTEN_URL を編集する
+ * - 3つとも「メッセージ送信」アクション: タップすると定型文が送信され、AIボットがチャット内で応答する
+ *   （外部リンクには飛ばさない。定型文への応答内容は wrangler.toml の LINE_SYSTEM_PROMPT で変える）
  * - 何度実行してもOK（前のデフォルトのリッチメニューは自動で削除する）
  */
 import { readFileSync } from "node:fs";
@@ -23,19 +21,16 @@ if (!TOKEN) {
 const API = "https://api.line.me/v2/bot";
 const DATA_API = "https://api-data.line.me/v2/bot";
 
-const CATEGORY_URL = "https://item.rakuten.co.jp/southernwind/c/0000000160"; // 生地(種類で選ぶ)
-const TOKUTEN_URL = "https://www.rakuten.ne.jp/gold/southernwind/tokuten.html"; // 特典ページ（GOLD にアップロードしておく）
-
 const definition = {
   size: { width: 2500, height: 843 }, // half サイズ（トーク画面の下半分）
   selected: true, // 開いた状態で表示
   name: "southernwind-main",
   chatBarText: "メニュー",
   areas: [
-    // 2500÷3 = 833.33… なので 833 / 834 / 833 に分ける
-    { bounds: { x: 0, y: 0, width: 833, height: 843 }, action: { type: "message", label: "問い合わせ", text: "お問い合わせがあります" } },
-    { bounds: { x: 833, y: 0, width: 834, height: 843 }, action: { type: "uri", label: "カテゴリー", uri: CATEGORY_URL } },
-    { bounds: { x: 1667, y: 0, width: 833, height: 843 }, action: { type: "uri", label: "特典", uri: TOKUTEN_URL } },
+    // 2500÷3 = 833.33… なので 833 / 834 / 833 に分ける（すべてチャット内で完結するメッセージ送信）
+    { bounds: { x: 0, y: 0, width: 833, height: 843 }, action: { type: "message", label: "問い合わせ", text: "お問い合わせをしたいです" } },
+    { bounds: { x: 833, y: 0, width: 834, height: 843 }, action: { type: "message", label: "カテゴリー", text: "カテゴリーを教えて" } },
+    { bounds: { x: 1667, y: 0, width: 833, height: 843 }, action: { type: "message", label: "特典", text: "特典を教えて" } },
   ],
 };
 
