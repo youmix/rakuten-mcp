@@ -8,6 +8,9 @@
  *   検索結果は Flex Message の商品カード（カルーセル）で返す（src/flex.ts）
  * - 直近の検索（keyword / nextOffset）も KV に保存し、次のターンのシステムプロンプトに添える
  *   （「もっと見せて」で offset 続き検索できるように）
+ * - 「カテゴリーを教えて」とカテゴリー用 postback は AI を通さず、RMS の大分類→中分類→小分類を
+ *   Quick Reply で一段ずつ表示。末端は公開商品4件を左画像・右リンク付き商品名の Flex で返す
+ *   （src/line-categories.ts / src/rms-categories.ts / src/flex.ts）
  * - 回答生成中はローディングアニメーションを表示（ボットがメッセージを送るか指定秒数で消える）
  * - モデル・システムプロンプトは wrangler.toml の [vars]（AI_MODEL / LINE_SYSTEM_PROMPT）
  * - AI の送信先は OpenAI 互換 API（AI_API_BASE。既定はさくらのAI Engine。AI_API_KEY は Secret）
@@ -16,8 +19,17 @@
  * ※ ログにはメッセージ本文・ユーザーID を書かない（index.ts の logEvent の方針に合わせる）
  */
 
-import { mcpItem, searchProducts, type Env, type SearchResult } from "./index";
-import { productCarousel, type ProductCard } from "./flex";
+import { mcpItem, searchCategoryProducts, searchProducts, type Env, type SearchResult } from "./index";
+import { categoryProductList, productCarousel, type ProductCard } from "./flex";
+import {
+  isRmsCategoryRequest,
+  parseRmsCategoryPostback,
+  rmsCategoryMessage,
+  rmsCategoryProductsMessage,
+  type QuickReply,
+  type RmsCategoryTarget,
+} from "./line-categories";
+import { fetchRmsCategoryTree, findRmsCategory, visibleRmsCategories, type RmsCategory } from "./rms-categories";
 
 const LINE_API_BASE = "https://api.line.me/v2/bot";
 // OpenAI 互換のチャット補完 API。既定はさくらのAI Engine（OpenRouter なら https://openrouter.ai/api/v1）
@@ -44,9 +56,8 @@ interface LineWebhookEvent {
   replyToken?: string;
   source?: { userId?: string; type: string };
   message?: { type: string; text?: string };
+  postback?: { data?: string };
 }
-
-type QuickReply = { items: { type: "action"; action: { type: "message"; label: string; text: string } }[] };
 
 interface LineTextMessage {
   type: "text";
@@ -59,7 +70,7 @@ type LineOutMessage = LineTextMessage | FlexMessageOut;
 interface FlexMessageOut {
   type: "flex";
   altText: string;
-  contents: { type: "carousel"; contents: object[] };
+  contents: object;
   quickReply?: QuickReply;
 }
 
@@ -143,7 +154,7 @@ export async function handleLineWebhook(request: Request, env: Env, ctx: Executi
   }
 
   // すぐ 200 を返し、AI の生成はバックグラウンドで行う（LINE は応答が遅いと再送してくるため）
-  const events = (payload.events ?? []).filter((e) => e.type === "message" || e.type === "follow");
+  const events = (payload.events ?? []).filter((e) => e.type === "message" || e.type === "follow" || e.type === "postback");
   if (events.length) {
     ctx.waitUntil(Promise.allSettled(events.map((e) => processEvent(env, e))));
   }
@@ -195,6 +206,13 @@ async function processEvent(env: Env, event: LineWebhookEvent): Promise<void> {
       return;
     }
 
+    // カテゴリーの Quick Reply。選択肢は AI を通さず、RMS の階層を一段ずつ返す
+    if (event.type === "postback") {
+      const target = parseRmsCategoryPostback(event.postback?.data);
+      if (target && replyToken) await respondWithRmsCategories(env, replyToken, userId, target);
+      return;
+    }
+
     // message イベント以外は無視
     if (event.type !== "message") return;
     if (!replyToken) return;
@@ -210,6 +228,12 @@ async function processEvent(env: Env, event: LineWebhookEvent): Promise<void> {
     if (/^(新規チャット|リセット|初期化|reset)$/i.test(userText)) {
       if (userId) await clearConversation(env, userId);
       await reply(env, replyToken, [withQuickReply({ type: "text", text: "新しいチャットを始めました。\n何でも話しかけてください。" })]);
+      return;
+    }
+
+    // リッチメニューの「カテゴリー」: AI の定型応答ではなく、RMS の大分類から開始する
+    if (isRmsCategoryRequest(userText)) {
+      await respondWithRmsCategories(env, replyToken, userId, { categoryId: null, offset: 0 });
       return;
     }
 
@@ -256,6 +280,133 @@ async function processEvent(env: Env, event: LineWebhookEvent): Promise<void> {
     }
   } catch (e: any) {
     logEvent({ event: "line_event_error", type: event.type, message: String(e?.message ?? e).slice(0, 200) });
+  }
+}
+
+// ---------------------------------------------------------------- RMS カテゴリーの階層ナビゲーション
+
+const CATEGORY_CACHE_KEY = "rms:category-tree:v1";
+const CATEGORY_CACHE_TTL_SECONDS = 60 * 60; // 毎回の RMS 呼び出しを避け、変更も1時間以内に反映
+let memoryCategoryCache: { categories: RmsCategory[]; expiresAt: number } | null = null;
+
+function isCachedCategoryTree(value: any): value is RmsCategory[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (category) =>
+        category &&
+        typeof category.categoryId === "string" &&
+        typeof category.title === "string" &&
+        typeof category.display === "boolean" &&
+        isCachedCategoryTree(category.children)
+    )
+  );
+}
+
+async function loadRmsCategories(env: Env, force = false): Promise<RmsCategory[]> {
+  const now = Date.now();
+  if (!force && memoryCategoryCache && memoryCategoryCache.expiresAt > now) return memoryCategoryCache.categories;
+
+  if (!force && env.CHAT_KV) {
+    const raw = await env.CHAT_KV.get(CATEGORY_CACHE_KEY).catch(() => null);
+    if (raw) {
+      try {
+        const cached = JSON.parse(raw);
+        if (isCachedCategoryTree(cached)) {
+          memoryCategoryCache = { categories: cached, expiresAt: now + CATEGORY_CACHE_TTL_SECONDS * 1000 };
+          return cached;
+        }
+      } catch {
+        // 壊れたキャッシュは無視して RMS から取得し直す
+      }
+    }
+  }
+
+  const categories = await fetchRmsCategoryTree(env);
+  memoryCategoryCache = { categories, expiresAt: now + CATEGORY_CACHE_TTL_SECONDS * 1000 };
+  if (env.CHAT_KV) {
+    await env.CHAT_KV.put(CATEGORY_CACHE_KEY, JSON.stringify(categories), { expirationTtl: CATEGORY_CACHE_TTL_SECONDS }).catch(
+      () => {}
+    );
+  }
+  return categories;
+}
+
+async function respondWithRmsCategories(
+  env: Env,
+  replyToken: string,
+  userId: string | undefined,
+  target: RmsCategoryTarget,
+  refreshed = false
+): Promise<void> {
+  if (userId) await startLoading(env, userId).catch(() => {});
+  let messages: LineOutMessage[];
+  try {
+    let categories = await loadRmsCategories(env, refreshed);
+    let effectiveTarget = target;
+    let match = target.categoryId ? findRmsCategory(visibleRmsCategories(categories), target.categoryId) : null;
+
+    // キャッシュ後にカテゴリーが移動・削除されたときは、一度だけ最新のツリーで探し直す
+    if (target.categoryId && !match && !refreshed) {
+      categories = await loadRmsCategories(env, true);
+      match = findRmsCategory(visibleRmsCategories(categories), target.categoryId);
+    }
+    // 最新にもないIDなら、操作を止めず大分類へ戻す
+    if (target.categoryId && !match) effectiveTarget = { categoryId: null, offset: 0 };
+
+    if (match && !match.category.children.length) {
+      const path = [...match.parents, match.category].map((category) => category.title).join(" ＞ ");
+      const parentId = match.parents.length ? match.parents[match.parents.length - 1].categoryId : null;
+      const result = await searchCategoryProducts(env, {
+        categoryId: match.category.categoryId,
+        keyword: path,
+        offset: target.offset,
+        limit: 4,
+      });
+      const text = rmsCategoryProductsMessage(path, match.category.categoryId, parentId, result);
+      const cards: ProductCard[] = result.items.map((item) => ({
+        name: item.name,
+        itemUrl: item.itemUrl,
+        imageUrl: item.thumbnailUrl || item.imageUrl || undefined,
+        priceText: item.priceText,
+        size: item.size || undefined,
+        material: item.material || undefined,
+      }));
+      const flex = categoryProductList(cards);
+      messages = [text];
+      if (flex) {
+        const flexOut = flex as FlexMessageOut;
+        if (text.quickReply) {
+          flexOut.quickReply = text.quickReply;
+          delete text.quickReply;
+        }
+        messages.push(flexOut);
+      }
+    } else {
+      const message =
+        rmsCategoryMessage(categories, effectiveTarget) ??
+        rmsCategoryMessage(categories, { categoryId: null, offset: 0 });
+      if (!message) throw new Error("RMS category message could not be built");
+      messages = [message];
+    }
+  } catch (e: any) {
+    logEvent({ event: "line_category_error", message: String(e?.message ?? e).slice(0, 200) });
+    messages = [
+      {
+        type: "text",
+        text: "カテゴリー・商品を取得できませんでした。しばらくしてからもう一度お試しください。",
+      },
+    ];
+  }
+  await replyOrPush(env, replyToken, userId, messages);
+}
+
+async function replyOrPush(env: Env, replyToken: string, userId: string | undefined, messages: LineOutMessage[]): Promise<void> {
+  try {
+    await reply(env, replyToken, messages);
+  } catch (e) {
+    if (!userId) throw e;
+    await push(env, userId, messages);
   }
 }
 

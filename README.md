@@ -29,6 +29,24 @@ curl -s -X POST localhost:8787/mcp/<MCP_TOKEN> \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_items","arguments":{"keyword":"チュール"}}}'
 ```
 
+## RMS 店舗カテゴリー一覧 CLI
+RMS Category API 2.0 から、店舗カテゴリーを階層どおりに出力する。
+詳しい手順は [RMSカテゴリーCLI・LINE階層案内の使い方](docs/rms-categories-line.md) を参照。
+
+```bash
+# 大分類 → 中分類 → 小分類…をインデント付きで表示
+RMS_SERVICE_SECRET="..." RMS_LICENSE_KEY="..." npm run rms:categories
+
+# 階層を保ったJSONで表示
+RMS_SERVICE_SECRET="..." RMS_LICENSE_KEY="..." npm run rms:categories -- --json
+
+# ファイルへ保存（--output だけならテキスト）
+RMS_SERVICE_SECRET="..." RMS_LICENSE_KEY="..." npm run rms:categories -- --json --output categories.json
+```
+
+既定のカテゴリセットIDは `0`。複数セットを使う店舗では `--category-set-id <id>` を指定する。
+RMS のAPI設定では、Category API 2.0 の `category.category-trees.get` を有効にしておく。
+
 ## LINE ボット（AI チャット + 商品検索）
 `/webhook` に LINE Messaging API の Webhook を受けて、chat.html と同じ AI チャット（会話履歴付き）を LINE 上で実現する。
 履歴はユーザーごとに KV へ保存（24時間で失効・最新20発言）。「新規チャット」と送ると履歴を消去できる。
@@ -66,15 +84,23 @@ OpenRouter を使う場合は `AI_API_BASE = "https://openrouter.ai/api/v1"`・`
 ### リッチメニュー（トーク画面下部の「問い合わせ / カテゴリー / 特典」）
 トーク画面下部に3列のメニュー（リッチメニュー）を表示する。画像は `assets/line-richmenu.png`（2500×843、
 元は `assets/line-richmenu.svg`）。3つともメッセージ送信アクションで、タップすると定型文が送信され
-AIボットが**チャット内で**応答する（外部リンクには飛ばさない）。定型文と応答内容:
+ボットが**チャット内で**応答する（外部リンクには飛ばさない）。定型文と応答内容:
 
-| タップ | 送信される定型文 | AIボットの応答 |
+| タップ | 送信される定型文 | ボットの応答 |
 |---|---|---|
-| 問い合わせ | 「お問い合わせをしたいです」 | お問い合わせ内容をヒアリング |
-| カテゴリー | 「カテゴリーを教えて」 | 素材・種類・店舗トップのリンク案内＋商品探しへ誘導 |
-| 特典 | 「特典を教えて」 | LINE / レビュー / メルマガの特典を紹介 |
+| 問い合わせ | 「お問い合わせをしたいです」 | AIがお問い合わせ内容をヒアリング |
+| カテゴリー | 「カテゴリーを教えて」 | RMSの大分類をQuick Replyで表示 |
+| 特典 | 「特典を教えて」 | AIがLINE / レビュー / メルマガの特典を紹介 |
 
-応答の内容（リンク先・特典の文言）は wrangler.toml の `LINE_SYSTEM_PROMPT` の
+カテゴリーはAIを通さず、RMSの階層を「大分類 → 中分類 → 小分類…」と一段ずつQuick Replyで表示する。
+末端ではRMSのカテゴリー表示順に公開商品を4件ずつFlex Messageで返す。各商品は左に80pxの画像、
+右に購入ページへリンクした商品名・価格を配置し、「もっと見せて」で次の4件を取得できる。
+カテゴリーページへのURLは表示せず、商品の個別購入ページへのリンクだけを使う。各階層では「戻る」、11件以上では「前へ／次へ」も使える。
+ツリーはKVとWorkerメモリーに1時間キャッシュし、非表示カテゴリーは出さない（商品は選択ごとに最新取得）。
+実装は `src/line-categories.ts`（メッセージ組み立て）、`src/rms-categories.ts`（RMS階層取得）、
+`src/index.ts`（カテゴリー商品検索）、`src/flex.ts`（左画像・右商品名の一覧）、`src/line.ts`（Webhook・キャッシュ）。
+
+問い合わせ・特典の応答内容は wrangler.toml の `LINE_SYSTEM_PROMPT` の
 「リッチメニューの定型メッセージへの対応」で変更する（変更後 `npx wrangler deploy`）。
 
 ```bash
@@ -88,4 +114,4 @@ LINE_CHANNEL_ACCESS_TOKEN="（チャネルアクセストークン）" node scri
 npm install --prefix /tmp/resvg @resvg/resvg-js
 node -e "const{Resvg}=require('/tmp/resvg/node_modules/@resvg/resvg-js');const fs=require('fs');const r=new Resvg(fs.readFileSync('assets/line-richmenu.svg','utf8'),{fitTo:{mode:'width',value:2500},font:{loadSystemFonts:true,fontDirs:['/System/Library/Fonts','/System/Library/Fonts/Supplemental'],defaultFontFamily:'Hiragino Sans'}});fs.writeFileSync('assets/line-richmenu.png',r.render().asPng())"
 ```
-Flex 商品カードの構造は src/flex.ts（`npx esbuild src/flex.ts --bundle --format=esm --outfile=<dir>/flex.mjs` で単体テスト可能）。
+Flex 商品カード・カテゴリー商品一覧の構造は src/flex.ts（`npx esbuild src/flex.ts --bundle --format=esm --outfile=<dir>/flex.mjs` で単体テスト可能）。

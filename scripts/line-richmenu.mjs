@@ -6,8 +6,8 @@
  *   LINE_CHANNEL_ACCESS_TOKEN="（Messaging API のチャネルアクセストークン）" node scripts/line-richmenu.mjs
  *
  * - 画像は assets/line-richmenu.png（2500×843 固定。LINE の仕様）を使う
- * - 3つとも「メッセージ送信」アクション: タップすると定型文が送信され、AIボットがチャット内で応答する
- *   （外部リンクには飛ばさない。定型文への応答内容は wrangler.toml の LINE_SYSTEM_PROMPT で変える）
+ * - 3つとも「メッセージ送信」アクション: タップすると定型文が送信され、ボットがチャット内で応答する
+ *   （外部リンクには飛ばさない。問い合わせ・特典は AI、カテゴリーは src/line.ts が RMS の階層を返す）
  * - 何度実行してもOK（前のデフォルトのリッチメニューは自動で削除する）
  */
 import { readFileSync } from "node:fs";

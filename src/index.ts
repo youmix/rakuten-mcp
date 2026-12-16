@@ -458,6 +458,36 @@ export async function searchProducts(env: Env, args: any): Promise<SearchResult>
   return { keyword, total, offset, shown: items.length, nextOffset, items, related: [] };
 }
 
+/** LINE のカテゴリー階層で末端を選んだときの商品取得。RMS のカテゴリー表示順で4件ずつ返す。 */
+export async function searchCategoryProducts(env: Env, args: any): Promise<SearchResult> {
+  const categoryId = String(args?.categoryId ?? "").trim();
+  if (!categoryId) throw new Error("categoryId は必須です");
+  const keyword = String(args?.keyword ?? categoryId);
+  const limit = Math.min(Math.max(Number(args?.limit) || 4, 1), 4);
+  const offset = Math.min(Math.max(Math.floor(Number(args?.offset) || 0), 0), 1000);
+  const params: Record<string, string> = {
+    categoryId,
+    itemType: "NORMAL",
+    isHiddenItem: "false",
+    isSearchable: "true",
+    isYamiichi: "false",
+    sortKey: "itemDisplaySequence",
+    sortOrder: "asc",
+    hits: String(limit),
+  };
+  if (offset > 0) params.offset = String(offset);
+
+  const data = await rmsGet(env, "/items/search", params);
+  const items = (data.results ?? [])
+    .filter((r: any) => isPublicItem(r?.item ?? r))
+    .slice(0, limit)
+    .map((r: any) => toItem(r, env.SHOP_URL));
+  const total = Number(data.numFound ?? items.length);
+  const shownTo = offset + items.length;
+  const nextOffset = offset < 1000 && shownTo < total ? shownTo : null;
+  return { keyword, total, offset, shown: items.length, nextOffset, items, related: [] };
+}
+
 const MULTI_PAGE_HITS = 100; // 複数語検索で RMS から1回に取得する件数
 const MULTI_MAX_PAGES = 5; // 最大 500 件まで走査
 

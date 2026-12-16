@@ -1,5 +1,5 @@
 /**
- * LINE Flex Message（商品カードのカルーセル）を組み立てる純粋関数。
+ * LINE Flex Message（商品カードのカルーセル・カテゴリー商品一覧）を組み立てる純粋関数。
  * line.ts から使う。環境に依存しないので単体テストできる。
  *
  * LINE の Flex Message 制約:
@@ -24,7 +24,7 @@ const MAX_BUBBLES = 10;
 export interface FlexMessage {
   type: "flex";
   altText: string;
-  contents: { type: "carousel"; contents: object[] };
+  contents: object;
 }
 
 /** 商品カードのカルーセルを組み立てる。カードが0件なら null（テキストだけ送る） */
@@ -66,4 +66,77 @@ function cardToBubble(card: ProductCard): object {
     contents: [{ type: "button", action: { type: "uri", label: "購入ページへ", uri: card.itemUrl }, style: "primary" }],
   };
   return bubble;
+}
+
+/**
+ * カテゴリー別の商品一覧（1バブル・最大4件）。
+ * 各行は左に80pxの商品画像、右に購入ページへリンクした商品名・価格・サイズ/素材を並べる。
+ */
+export function categoryProductList(cards: ProductCard[]): FlexMessage | null {
+  const selected = cards.slice(0, 4);
+  if (!selected.length) return null;
+  const contents: object[] = [];
+  for (const [index, card] of selected.entries()) {
+    if (index) contents.push({ type: "separator", margin: "lg", color: "#eeeeee" });
+    contents.push(categoryProductRow(card, index > 0));
+  }
+  return {
+    type: "flex",
+    altText: `カテゴリーの商品を${selected.length}件表示しています`,
+    contents: {
+      type: "bubble",
+      body: { type: "box", layout: "vertical", contents },
+    },
+  };
+}
+
+function categoryProductRow(card: ProductCard, separated: boolean): object {
+  const action = { type: "uri", label: "購入ページへ", uri: card.itemUrl };
+  const image: object = card.imageUrl
+    ? {
+        type: "image",
+        url: card.imageUrl,
+        size: "80px",
+        aspectRatio: "1:1",
+        aspectMode: "cover",
+        flex: 0,
+        action,
+      }
+    : {
+        type: "box",
+        layout: "vertical",
+        width: "80px",
+        height: "80px",
+        flex: 0,
+        backgroundColor: "#f5f5f5",
+        justifyContent: "center",
+        alignItems: "center",
+        contents: [{ type: "text", text: "画像なし", size: "xs", color: "#999999" }],
+        action,
+      };
+  const details: object[] = [
+    {
+      type: "text",
+      text: card.name || "（無題）",
+      wrap: true,
+      size: "sm",
+      weight: "bold",
+      maxLines: 4,
+      color: "#1769aa",
+      decoration: "underline",
+      action,
+    },
+  ];
+  if (card.priceText) details.push({ type: "text", text: card.priceText, size: "sm", color: "#bf0000", wrap: true });
+  const specs = [card.size, card.material].filter(Boolean).join("／");
+  if (specs) details.push({ type: "text", text: specs, size: "xs", color: "#888888", wrap: true, maxLines: 2 });
+
+  return {
+    type: "box",
+    layout: "horizontal",
+    spacing: "md",
+    alignItems: "center",
+    ...(separated ? { margin: "lg" } : {}),
+    contents: [image, { type: "box", layout: "vertical", flex: 1, spacing: "xs", contents: details }],
+  };
 }
