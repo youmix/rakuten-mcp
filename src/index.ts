@@ -9,6 +9,7 @@
 
 import { handleOnboardingRoutes } from "./onboarding";
 import { handleSkillRoutes } from "./skill";
+import { handleLineWebhook, isLineWebhookPath } from "./line";
 import { NIHONGO_LICENSE, NIHONGO_SOURCE, NIHONGO_STYLE, NIHONGO_TOOL_NOTE } from "./nihongo";
 import { SEARCH_TOOL_WIDGET_META, WIDGET_HTML, WIDGET_MIME, WIDGET_RESOURCE_META, WIDGET_URI, WIDGET_URI_ALIASES } from "./widget";
 
@@ -19,6 +20,17 @@ export interface Env {
   MCP_TOKEN_TEST?: string; // 検証用の別接続先（同じ MCP 実装。ログでの識別のみ）
   SHOP_URL: string;
   RATE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
+  // LINE ボット（src/line.ts /webhook）。AI は OpenAI 互換 API（既定: さくらのAI Engine）
+  LINE_CHANNEL_SECRET?: string;
+  LINE_CHANNEL_ACCESS_TOKEN?: string;
+  AI_API_BASE?: string;
+  AI_API_KEY?: string;
+  AI_MODEL?: string;
+  LINE_SYSTEM_PROMPT?: string;
+  CHAT_KV?: KVNamespace;
+  // ローカル結合テスト用の上書き（本番は未設定 = 実 URL）
+  RMS_API_BASE?: string;
+  LINE_API_BASE?: string;
 }
 
 const RMS_BASE = "https://api.rms.rakuten.co.jp/es/2.0";
@@ -201,7 +213,7 @@ function authHeader(env: Env): string {
 }
 
 async function rmsGet(env: Env, path: string, params?: Record<string, string>): Promise<any> {
-  const url = new URL(RMS_BASE + path);
+  const url = new URL((env.RMS_API_BASE || RMS_BASE) + path);
   for (const [k, v] of Object.entries(params ?? {})) url.searchParams.set(k, v);
   const res = await fetch(url, { headers: { Authorization: authHeader(env) } });
   const text = await res.text();
@@ -412,7 +424,8 @@ function itemsToMarkdown(items: Item[], header: string): string {
 
 export interface SearchResult { keyword: string; total: number; offset: number; shown: number; nextOffset: number | null; items: Item[]; related: Item[] }
 
-async function searchProducts(env: Env, args: any): Promise<SearchResult> {
+/** LINE ボットの tool call（src/line.ts）からも使う */
+export async function searchProducts(env: Env, args: any): Promise<SearchResult> {
   // product_type（商品種別）があれば keyword と合わせて複数語検索にする（すでに含まれていれば重ねない）
   const kw0 = String(args?.keyword ?? "").trim();
   const pt = String(args?.product_type ?? "").trim();
@@ -711,11 +724,11 @@ const maskPath = (path: string) => path.replace(/[0-9a-f]{24,}/gi, "<token>");
 
 export default {
   // 全リクエストを記録（到達・ステータス・ヘッダーの確認用。IP とトークンは記録しない）
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     let res: Response;
     try {
-      res = await route(request, env, url);
+      res = await route(request, env, url, ctx);
     } catch (e: any) {
       res = json({ error: "internal error" }, 500);
       logEvent({ event: "exception", message: String(e?.message ?? e).slice(0, 300) });
@@ -740,12 +753,14 @@ export default {
   },
 };
 
-async function route(request: Request, env: Env, url: URL): Promise<Response> {
+async function route(request: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response> {
   {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     if (url.pathname === "/" || url.pathname === "/health") return json({ ok: true });
     if (url.pathname === "/licenses/nihongo.txt")
       return new Response(`nihongo (${NIHONGO_SOURCE})\n\n${NIHONGO_LICENSE}`, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    // LINE ボットの Webhook（署名検証は src/line.ts）
+    if (isLineWebhookPath(url.pathname)) return handleLineWebhook(request, env, ctx);
     if (!PUBLIC_REST_ENABLED && PUBLIC_REST_PATH.test(url.pathname)) return json({ error: "not found" }, 404);
     const routed = handleOnboardingRoutes(request, env, url);
     if (routed) return routed;

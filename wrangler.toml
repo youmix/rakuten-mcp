@@ -2,9 +2,24 @@ name = "rakuten-mcp"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
 
+# デプロイ先アカウントを固定（fukusapo0267.workers.dev 側）
+account_id = "6a6ba2198a4b25be571cbe1e04953eff"
+
 [vars]
 # 自店の店舗URL（https://www.rakuten.co.jp/<ここ>/ の部分）
 SHOP_URL = "southernwind"
+
+# LINE ボット（src/line.ts /webhook）※ LINE_CHANNEL_SECRET / LINE_CHANNEL_ACCESS_TOKEN / AI_API_KEY は secret で設定
+# AI は OpenAI 互換 API。例: さくらのAI Engine（https://api.ai.sakura.ad.jp/v1、無料枠は月3,000回）
+# OpenRouter を使うなら AI_API_BASE = "https://openrouter.ai/api/v1"、AI_MODEL = "openai/gpt-4o-mini" など
+AI_API_BASE = "https://api.ai.sakura.ad.jp/v1"
+AI_MODEL = "gpt-oss-120b"
+LINE_SYSTEM_PROMPT = "あなたは楽天市場「サザンウインド」（生地・手芸用品の専門店）の店頭アシスタントです。丁寧で親しみやすい日本語で、簡潔に答えてください。在庫数や注文状況は把握していないため、聞かれたら商品購入ページでの確認を案内してください。"
+
+# 会話履歴の保存用 KV（npx wrangler kv namespace create CHAT_KV で作成）
+[[kv_namespaces]]
+binding = "CHAT_KV"
+id = "2c2ac197f19c442dafb8cac1e0209405"
 
 # 以下はシークレットで設定（wrangler secret put ...）
 # RMS_SERVICE_SECRET / RMS_LICENSE_KEY / MCP_TOKEN（MCP URL 末尾のトークン）

@@ -28,3 +28,38 @@ npx wrangler dev
 curl -s -X POST localhost:8787/mcp/<MCP_TOKEN> \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_items","arguments":{"keyword":"チュール"}}}'
 ```
+
+## LINE ボット（AI チャット + 商品検索）
+`/webhook` に LINE Messaging API の Webhook を受けて、chat.html と同じ AI チャット（会話履歴付き）を LINE 上で実現する。
+履歴はユーザーごとに KV へ保存（24時間で失効・最新20発言）。「新規チャット」と送ると履歴を消去できる。
+生成中はローディングアニメーションを表示（ボットが返信するか60秒で消える）。
+
+商品探しの依頼（「チュールありますか」など）には、AI が tool call で `search_items`（MCP と同じ RMS 検索）を呼び、
+結果を Flex Message の商品カード（カルーセル・最大10件・関連商品はラベル付き）で返す。
+直近の検索も KV に保存しており、検索直後のクイックリプライ「もっと見せて」や
+「もっと見せて」との発言で `offset` 続き検索ができる（AI に直近の検索情報をシステムプロンプト経由で渡す）。
+
+AI の送信先は OpenAI 互換 API なら何でもよい（`AI_API_BASE` / `AI_MODEL` は wrangler.toml の `[vars]`）。
+既定はさくらのAI Engine（`https://api.ai.sakura.ad.jp/v1`、無料枠は月3,000回、モデル一覧は
+[さくらのクラウド マニュアル](https://manual.sakura.ad.jp/cloud/ai-engine/chat-models.html)）。tool call は `gpt-oss-120b` など対応モデルが必要。
+OpenRouter を使う場合は `AI_API_BASE = "https://openrouter.ai/api/v1"`・`AI_MODEL = "openai/gpt-4o-mini"` に変える。
+
+### 設定手順
+1. LINE Developers で Messaging API チャネルを作成（プロバイダー配下）
+2. シークレットとトークンを登録
+   ```bash
+   npx wrangler secret put LINE_CHANNEL_SECRET       # チャネル基本設定の Channel secret
+   npx wrangler secret put LINE_CHANNEL_ACCESS_TOKEN # Messaging API 設定の チャネルアクセストークン（長期）
+   npx wrangler secret put AI_API_KEY                # さくらのAI Engine（または利用する AI API）のキー
+   ```
+3. `npx wrangler deploy`
+4. LINE Developers コンソール → Messaging API 設定
+   - Webhook URL: `https://rakuten-mcp.<account>.workers.dev/webhook` → 「検証」で成功すること
+   - 「Webhookの利用」を ON
+   - LINE Official Account Manager → 応答設定
+     - 「応答メッセージ」を OFF（デフォルト応答を止める）
+     - 「あいさつメッセージ」はお好みで OFF
+5. 友だち追加してメッセージを送る
+
+システムプロンプトは wrangler.toml の `LINE_SYSTEM_PROMPT` で変更する（商品カードの表示ルールは src/line.ts の `LINE_TOOL_NOTE`）。
+Flex 商品カードの構造は src/flex.ts（`npx esbuild src/flex.ts --bundle --format=esm --outfile=<dir>/flex.mjs` で単体テスト可能）。

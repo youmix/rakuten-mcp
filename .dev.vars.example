@@ -1,3 +1,8 @@
 RMS_SERVICE_SECRET="あなたのserviceSecret"
 RMS_LICENSE_KEY="あなたのlicenseKey"
 MCP_TOKEN="ランダムな長い文字列"
+# LINE ボット（/webhook）
+LINE_CHANNEL_SECRET="LINE Developers の Channel secret"
+LINE_CHANNEL_ACCESS_TOKEN="LINE Developers の 長期アクセストークン"
+# OpenAI 互換 API のキー（既定の送信先はさくらのAI Engine。wrangler.toml の AI_API_BASE で変更）
+AI_API_KEY="さくらのAI Engine の API キー"
