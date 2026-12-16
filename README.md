@@ -62,4 +62,24 @@ OpenRouter を使う場合は `AI_API_BASE = "https://openrouter.ai/api/v1"`・`
 5. 友だち追加してメッセージを送る
 
 システムプロンプトは wrangler.toml の `LINE_SYSTEM_PROMPT` で変更する（商品カードの表示ルールは src/line.ts の `LINE_TOOL_NOTE`）。
+
+### リッチメニュー（トーク画面下部の「問い合わせ / カテゴリー / 特典」）
+トーク画面下部に3列のメニュー（リッチメニュー）を表示する。画像は `assets/line-richmenu.png`（2500×843、
+元は `assets/line-richmenu.svg`）。「問い合わせ」はタップで定型文が送信され AI ボットが応答、
+「カテゴリー」は「生地(種類で選ぶ)」一覧、「特典」は GOLD の特典ページ（`gold/tokuten.html`）を開く。
+
+```bash
+# 1. 特典ページ（gold/tokuten.html）を RMS の GOLD ファイルマネージャーでアップロード
+#    → https://www.rakuten.ne.jp/gold/southernwind/tokuten.html
+# 2. リッチメニューを適用（画像の差し替え・リンク先変更時も同じコマンドで再適用）
+LINE_CHANNEL_ACCESS_TOKEN="（チャネルアクセストークン）" node scripts/line-richmenu.mjs
+```
+
+リンク先の変更は scripts/line-richmenu.mjs の `CATEGORY_URL` / `TOKUTEN_URL` を編集する。
+画像を変えるときは `assets/line-richmenu.svg` を編集して PNG を再生成する（2500×843 固定）:
+
+```bash
+npm install --prefix /tmp/resvg @resvg/resvg-js
+node -e "const{Resvg}=require('/tmp/resvg/node_modules/@resvg/resvg-js');const fs=require('fs');const r=new Resvg(fs.readFileSync('assets/line-richmenu.svg','utf8'),{fitTo:{mode:'width',value:2500},font:{loadSystemFonts:true,fontDirs:['/System/Library/Fonts','/System/Library/Fonts/Supplemental'],defaultFontFamily:'Hiragino Sans'}});fs.writeFileSync('assets/line-richmenu.png',r.render().asPng())"
+```
 Flex 商品カードの構造は src/flex.ts（`npx esbuild src/flex.ts --bundle --format=esm --outfile=<dir>/flex.mjs` で単体テスト可能）。
