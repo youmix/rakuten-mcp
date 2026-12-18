@@ -57,6 +57,29 @@ RMS のAPI設定では、Category API 2.0 の `category.category-trees.get` を�
 直近の検索も KV に保存しており、検索直後のクイックリプライ「もっと見せて」や
 「もっと見せて」との発言で `offset` 続き検索ができる（AI に直近の検索情報をシステムプロンプト経由で渡す）。
 
+### 商品カードの画像（Flex Message の画像制限への対応）
+
+LINE Flex Message の画像には **最大 1024×1024px・JPEG/PNG** という制限がある。元画像をそのまま送ると
+表示されないことがあるため、`src/line.ts` の `lineImageOf` が URL を組み替えて送る。
+
+- 元画像（`image.rakuten.co.jp/southernwind/cabinet/…`）は 1024px を超えることが多いため、
+  楽天公式サムネイル配信 `thumbnail.image.rakuten.co.jp/@0_mall/…?_ex=1024x1024` に書き換える
+  （1024 以内の画像は拡大されずそのまま返る）
+- GIF は Flex で表示できないため除外し、「画像なし」表示に任せる
+- GOLD（`www.rakuten.ne.jp/gold/…`）は `_ex` が効かず元サイズのまま返るため、
+  下記のキャッシュプロキシ `/img` 経由で配信する
+
+### 画像キャッシュプロキシ（/img）
+
+`GET /img?u=<URLエンコードした画像URL>` で楽天ホストの画像を Worker 経由で配信する（`src/img-proxy.ts`）。
+
+- 自店の画像ホストのみ許可（`www.rakuten.ne.jp/gold/southernwind/`・`image.rakuten.co.jp/southernwind/`・
+  `thumbnail.image.rakuten.co.jp/@0_mall/southernwind/`）。それ以外は 404
+- レスポンスに `Cache-Control: public, max-age=86400` を付け、Cache API にも保存する（24時間・リサイズはしない）
+- Cache API は `*.workers.dev` では無効のため、カスタムドメインで運用する
+  （wrangler.toml の `routes` + `IMG_PROXY_BASE`。既定 `https://img.southernwind.fun`。
+  `workers_dev = true` で workers.dev 側の URL も維持）
+
 AI の送信先は OpenAI 互換 API なら何でもよい（`AI_API_BASE` / `AI_MODEL` は wrangler.toml の `[vars]`）。
 既定はさくらのAI Engine（`https://api.ai.sakura.ad.jp/v1`、無料枠は月3,000回、モデル一覧は
 [さくらのクラウド マニュアル](https://manual.sakura.ad.jp/cloud/ai-engine/chat-models.html)）。tool call は `gpt-oss-120b` など対応モデルが必要。
@@ -72,7 +95,7 @@ OpenRouter を使う場合は `AI_API_BASE = "https://openrouter.ai/api/v1"`・`
    ```
 3. `npx wrangler deploy`
 4. LINE Developers コンソール → Messaging API 設定
-   - Webhook URL: `https://rakuten-mcp.<account>.workers.dev/webhook` → 「検証」で成功すること
+   - Webhook URL: `https://rakuten-mcp.<account>.workers.dev/webhook`（カスタムドメイン運用なら `https://img.southernwind.fun/webhook`）→ 「検証」で成功すること
    - 「Webhookの利用」を ON
    - LINE Official Account Manager → 応答設定
      - 「応答メッセージ」を OFF（デフォルト応答を止める）

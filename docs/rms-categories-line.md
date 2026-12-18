@@ -172,6 +172,8 @@ npm run rms:categories -- --output categories.txt
 - 画像がない商品には「画像なし」の代替枠を表示する。
 - 複数商品は1つのFlex Message内に縦へ並べ、区切り線で区切る。
 
+画像URLはLINE Flex Messageの制限（最大1024×1024px・JPEG/PNG）に合わせて自動的に組み替えます。元画像が1024pxを超える場合は楽天のサムネイル配信（`?_ex=1024x1024`）に、GOLDの画像はWorkerのキャッシュプロキシ（`/img`）に差し替えるため、元画像の大きさに関係なく表示されます。
+
 商品の前には、選択した経路と全件数・表示範囲を案内します。商品一覧の末尾には**「このカテゴリーの商品をすべて見る」**のリンクがあり、タップすると楽天市場の店舗内カテゴリーページ（全商品の一覧ページ）が開きます。URLがそのまま文字で表示されることはありません。
 
 楽天市場のカテゴリーページのURLは、RMSのカテゴリーIDを**10桁にゼロ埋め**した形式です（例: カテゴリーID `160` → `https://item.rakuten.co.jp/southernwind/c/0000000160`）。ゼロ埋めしない `c/160` は404になるため、`src/rms-categories.ts` の `rmsCategoryPageUrl` が必ずゼロ埋めします。GOLDの `agent/c/<slug>.html` はAI案内用のページなので、お客様向けには使いません。
@@ -209,6 +211,7 @@ npm run rms:categories -- --output categories.txt
 - RMSで非表示にしたカテゴリーはLINEに表示されません。
 - カテゴリーツリーはWorkerのメモリーと `CHAT_KV` に最大1時間キャッシュされます。
 - 商品・価格・画像はキャッシュせず、末端カテゴリーや「もっと見せて」を選ぶたびにRMSから取得します。
+- GOLDの画像はWorkerのキャッシュプロキシ `/img`（24時間キャッシュ・リサイズなし）経由で配信されます。画像差し替え後すぐにLINEへ反映したい場合は、Cloudflareダッシュボードから該当URLのキャッシュを削除してください。
 - RMSでカテゴリーを追加・改名・移動・削除しても、LINEに反映されるまで最大1時間かかります。
 - 選択中のカテゴリーがRMS側で削除されていた場合は、一度だけ最新のツリーを取得し直します。それでも見つからない場合は大分類へ戻ります。
 
@@ -345,6 +348,7 @@ Workerを再デプロイしてもKV内のキャッシュは削除されません
 | `src/index.ts` | `categoryId` を指定した公開商品の取得、カテゴリー表示順での4件ずつのページ送り |
 | `src/line-categories.ts` | 大分類・中分類・小分類のQuick Reply、商品の続き・戻る・ページ送り、postback解析 |
 | `src/flex.ts` | 左に商品画像、右にリンク付き商品名・価格を並べたカテゴリー商品Flex |
-| `src/line.ts` | LINE Webhook、カテゴリー用postback処理、1時間キャッシュ、商品取得、返信 |
+| `src/img-proxy.ts` | 楽天画像のキャッシュプロキシ（`GET /img?u=`）。自店の画像ホストのみ許可し、24時間エッジキャッシュで配信 |
+| `src/line.ts` | LINE Webhook、カテゴリー用postback処理、1時間キャッシュ、商品取得、返信、Flex画像URLの組み替え |
 | `scripts/line-richmenu.mjs` | 「カテゴリーを教えて」を送信するリッチメニューの作成・適用 |
-| `wrangler.toml` | Worker・KV・LINEボットの設定 |
+| `wrangler.toml` | Worker・KV・カスタムドメイン（`routes`）・LINEボットの設定 |
