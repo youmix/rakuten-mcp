@@ -3,14 +3,19 @@
 楽天RMS API で自店（楽天市場「サザンウインド」）の公開商品だけを検索する MCP サーバー。
 同じ Worker で LINE ボット（AI チャット + 商品検索）と画像キャッシュプロキシも動かす。
 
+※ 楽天GOLD の Webチャット（`gold/chat.html`）は**別ワーカー**（`ai-chat-sample` の秘密URLつき `/api/chat`）で
+   動いており、このリポジトリでは管理しない。本リポジトリの LINE ボットは、その Webチャットと同じ
+   体験を LINE 上で提供するもの。
+
 ## URL 構成
 
 | URL | 用途 |
 |---|---|
 | `https://rakuten-mcp.<account>.workers.dev` | 本体（MCP・LINE Webhook・画像プロキシ） |
 | `https://img.southernwind.fun` | カスタムドメイン（画像キャッシュ `/img` 用。Cache API が有効になる） |
+| `https://ai-chat-sample.<account>.workers.dev/<秘密ID>/api/chat` | 楽天GOLD chat.html（Webチャット）の API。別ワーカー・本リポジトリでは管理しない |
 
-どちらも同じ Worker に接続される（wrangler.toml の `routes` + `workers_dev = true`）。
+上の2つは同じ Worker に接続される（wrangler.toml の `routes` + `workers_dev = true`）。
 LINE の Webhook はどちらのドメインでも受信できる。
 
 ## ツール
@@ -74,7 +79,8 @@ RMS_SERVICE_SECRET="..." RMS_LICENSE_KEY="..." npm run rms:categories -- --json 
 RMS のAPI設定では、Category API 2.0 の `category.category-trees.get` を有効にしておく。
 
 ## LINE ボット（AI チャット + 商品検索）
-`/webhook` に LINE Messaging API の Webhook を受けて、chat.html と同じ AI チャット（会話履歴付き）を LINE 上で実現する。
+`/webhook` に LINE Messaging API の Webhook を受けて、楽天GOLDのWebチャット（chat.html・別ワーカー運用）
+と同じ AI チャット（会話履歴付き）を LINE 上で実現する。
 履歴はユーザーごとに KV へ保存（24時間で失効・最新20発言）。「新規チャット」と送ると履歴を消去できる。
 生成中はローディングアニメーションを表示（ボットが返信するか60秒で消える）。
 
