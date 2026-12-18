@@ -10,6 +10,7 @@
 import { handleOnboardingRoutes } from "./onboarding";
 import { handleSkillRoutes } from "./skill";
 import { handleLineWebhook, isLineWebhookPath } from "./line";
+import { handleImageProxy, isImageProxyPath } from "./img-proxy";
 import { NIHONGO_LICENSE, NIHONGO_SOURCE, NIHONGO_STYLE, NIHONGO_TOOL_NOTE } from "./nihongo";
 import { SEARCH_TOOL_WIDGET_META, WIDGET_HTML, WIDGET_MIME, WIDGET_RESOURCE_META, WIDGET_URI, WIDGET_URI_ALIASES } from "./widget";
 
@@ -28,6 +29,8 @@ export interface Env {
   AI_MODEL?: string;
   LINE_SYSTEM_PROMPT?: string;
   CHAT_KV?: KVNamespace;
+  // 画像キャッシュプロキシ（src/img-proxy.ts /img）の公開URL。未設定ならリクエストの origin を使う
+  IMG_PROXY_BASE?: string;
   // ローカル結合テスト用の上書き（本番は未設定 = 実 URL）
   RMS_API_BASE?: string;
   LINE_API_BASE?: string;
@@ -791,6 +794,8 @@ async function route(request: Request, env: Env, url: URL, ctx: ExecutionContext
       return new Response(`nihongo (${NIHONGO_SOURCE})\n\n${NIHONGO_LICENSE}`, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     // LINE ボットの Webhook（署名検証は src/line.ts）
     if (isLineWebhookPath(url.pathname)) return handleLineWebhook(request, env, ctx);
+    // 楽天画像のキャッシュプロキシ（src/img-proxy.ts）
+    if (isImageProxyPath(url.pathname)) return handleImageProxy(request, url, ctx);
     if (!PUBLIC_REST_ENABLED && PUBLIC_REST_PATH.test(url.pathname)) return json({ error: "not found" }, 404);
     const routed = handleOnboardingRoutes(request, env, url);
     if (routed) return routed;

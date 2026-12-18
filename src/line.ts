@@ -20,6 +20,7 @@
  */
 
 import { mcpItem, searchCategoryProducts, searchProducts, type Env, type SearchResult } from "./index";
+import { imageProxyUrl } from "./img-proxy";
 import { categoryProductList, productCarousel, type ProductCard } from "./flex";
 import {
   isRmsCategoryRequest,
@@ -129,6 +130,30 @@ interface LastSearch {
   nextOffset: number | null;
 }
 
+/**
+ * LINE Flex 用の画像URLを組み立てる。
+ * - Flex の画像は最大 1024×1024px・JPEG/PNG（超えると表示されない）。楽天の元画像は
+ *   1024px を超えることが多いため、thumbnail.image.rakuten.co.jp の `_ex` で 1024 以内に
+ *   収める。元画像が 1024 以内なら `_ex` は拡大せずそのまま返す
+ * - GIF は Flex で表示できないため除外し、「画像なし」表示に任せる
+ * - 楽天の画像サーバー以外（GOLD など。`_ex` が効かず重い）は Worker の
+ *   キャッシュプロキシ（src/img-proxy.ts /img）経由にする
+ */
+function lineImageOf(it: { imageUrl?: string; thumbnailUrl?: string }, origin?: string): string | undefined {
+  for (const raw of [it.thumbnailUrl, it.imageUrl]) {
+    if (!raw || !raw.startsWith("https://")) continue;
+    if (/\.gif(?:\?|#|$)/i.test(raw)) continue;
+    const cabinet = raw.match(/^https:\/\/image\.rakuten\.co\.jp\/([^/]+)\/cabinet(.+)$/);
+    if (cabinet) return `https://thumbnail.image.rakuten.co.jp/@0_mall/${cabinet[1]}/cabinet${cabinet[2]}?_ex=1024x1024`;
+    if (raw.startsWith("https://thumbnail.image.rakuten.co.jp/")) {
+      if (/_ex=\d+x\d+/.test(raw)) return raw.replace(/_ex=\d+x\d+/, "_ex=1024x1024");
+      return `${raw}${raw.includes("?") ? "&" : "?"}_ex=1024x1024`;
+    }
+    return origin ? imageProxyUrl(origin, raw) : raw;
+  }
+  return undefined;
+}
+
 // ---------------------------------------------------------------- ルート入口（index.ts の route() から呼ぶ）
 
 export function isLineWebhookPath(pathname: string): boolean {
@@ -156,7 +181,9 @@ export async function handleLineWebhook(request: Request, env: Env, ctx: Executi
   // すぐ 200 を返し、AI の生成はバックグラウンドで行う（LINE は応答が遅いと再送してくるため）
   const events = (payload.events ?? []).filter((e) => e.type === "message" || e.type === "follow" || e.type === "postback");
   if (events.length) {
-    ctx.waitUntil(Promise.allSettled(events.map((e) => processEvent(env, e))));
+    // 画像プロキシURLの origin。IMG_PROXY_BASE（独自ドメイン。Cache API が有効）があれば優先
+    const origin = env.IMG_PROXY_BASE?.replace(/\/+$/, "") || new URL(request.url).origin;
+    ctx.waitUntil(Promise.allSettled(events.map((e) => processEvent(env, e, origin))));
   }
   return json({ ok: true });
 }
@@ -190,7 +217,7 @@ async function verifyLineSignature(rawBody: string, signatureHeader: string | nu
 
 // ---------------------------------------------------------------- イベント処理
 
-async function processEvent(env: Env, event: LineWebhookEvent): Promise<void> {
+async function processEvent(env: Env, event: LineWebhookEvent, origin?: string): Promise<void> {
   const userId = event.source?.userId;
   const replyToken = event.replyToken;
   try {
@@ -209,7 +236,7 @@ async function processEvent(env: Env, event: LineWebhookEvent): Promise<void> {
     // カテゴリーの Quick Reply。選択肢は AI を通さず、RMS の階層を一段ずつ返す
     if (event.type === "postback") {
       const target = parseRmsCategoryPostback(event.postback?.data);
-      if (target && replyToken) await respondWithRmsCategories(env, replyToken, userId, target);
+      if (target && replyToken) await respondWithRmsCategories(env, replyToken, userId, target, false, origin);
       return;
     }
 
@@ -233,7 +260,7 @@ async function processEvent(env: Env, event: LineWebhookEvent): Promise<void> {
 
     // リッチメニューの「カテゴリー」: AI の定型応答ではなく、RMS の大分類から開始する
     if (isRmsCategoryRequest(userText)) {
-      await respondWithRmsCategories(env, replyToken, userId, { categoryId: null, offset: 0 });
+      await respondWithRmsCategories(env, replyToken, userId, { categoryId: null, offset: 0 }, false, origin);
       return;
     }
 
@@ -264,7 +291,7 @@ async function processEvent(env: Env, event: LineWebhookEvent): Promise<void> {
     logEvent({ event: "line_message", type: "assistant", chars: turn.text.length, searches: turn.searches.length });
 
     // 本文（長文は分割。Flex を送るぶん枠を1つ空ける）+ 商品カード
-    const cards = collectCards(turn.searches);
+    const cards = collectCards(turn.searches, origin);
     const flex = productCarousel(cards);
     const messages: LineOutMessage[] = [
       ...splitForLine(turn.text, flex ? MAX_REPLY_MESSAGES - 1 : MAX_REPLY_MESSAGES).map((t) => ({ type: "text" as const, text: t })),
@@ -337,7 +364,8 @@ async function respondWithRmsCategories(
   replyToken: string,
   userId: string | undefined,
   target: RmsCategoryTarget,
-  refreshed = false
+  refreshed = false,
+  origin?: string
 ): Promise<void> {
   if (userId) await startLoading(env, userId).catch(() => {});
   let messages: LineOutMessage[];
@@ -368,7 +396,7 @@ async function respondWithRmsCategories(
       const cards: ProductCard[] = result.items.map((item) => ({
         name: item.name,
         itemUrl: item.itemUrl,
-        imageUrl: item.thumbnailUrl || item.imageUrl || undefined,
+        imageUrl: lineImageOf(item, origin),
         priceText: item.priceText,
         size: item.size || undefined,
         material: item.material || undefined,
@@ -428,7 +456,7 @@ function lastSearchOf(r: SearchResult): LastSearch {
 }
 
 /** 検索結果を商品カードに変換する（本命 → 関連商品の順。重複は除く） */
-function collectCards(searches: SearchResult[]): ProductCard[] {
+function collectCards(searches: SearchResult[], origin?: string): ProductCard[] {
   const out: ProductCard[] = [];
   const seen = new Set<string>();
   const push = (it: SearchResult["items"][number], related: boolean) => {
@@ -437,7 +465,7 @@ function collectCards(searches: SearchResult[]): ProductCard[] {
     out.push({
       name: it.name,
       itemUrl: it.itemUrl,
-      imageUrl: it.imageUrl || it.thumbnailUrl || undefined,
+      imageUrl: lineImageOf(it, origin), // 元画像は1024×1024超だとLINEで表示されないためリサイズURLを使う
       priceText: it.priceText,
       size: it.size || undefined,
       material: it.material || undefined,

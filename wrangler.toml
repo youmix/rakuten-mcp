@@ -5,9 +5,19 @@ compatibility_date = "2025-01-01"
 # デプロイ先アカウントを固定（fukusapo0267.workers.dev 側）
 account_id = "6a6ba2198a4b25be571cbe1e04953eff"
 
+# カスタムドメイン（画像キャッシュの /img 用。独自ドメインだと Cache API が有効）
+# ※ Webhook は従来どおり rakuten-mcp.fukusapo0267.workers.dev のままで OK
+workers_dev = true
+routes = [
+  { pattern = "img.southernwind.fun", custom_domain = true }
+]
+
 [vars]
 # 自店の店舗URL（https://www.rakuten.co.jp/<ここ>/ の部分）
 SHOP_URL = "southernwind"
+
+# 画像キャッシュプロキシ（src/img-proxy.ts /img）の公開URL。独自ドメイン＝Cache API が有効になる
+IMG_PROXY_BASE = "https://img.southernwind.fun"
 
 # LINE ボット（src/line.ts /webhook）※ LINE_CHANNEL_SECRET / LINE_CHANNEL_ACCESS_TOKEN / AI_API_KEY は secret で設定
 # AI は OpenAI 互換 API。例: さくらのAI Engine（https://api.ai.sakura.ad.jp/v1、無料枠は月3,000回）
