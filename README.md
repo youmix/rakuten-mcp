@@ -1,8 +1,30 @@
 # 楽天RMS 自店商品検索 MCP（Cloudflare Workers）
 
+楽天RMS API で自店（楽天市場「サザンウインド」）の公開商品だけを検索する MCP サーバー。
+同じ Worker で LINE ボット（AI チャット + 商品検索）と画像キャッシュプロキシも動かす。
+
+## URL 構成
+
+| URL | 用途 |
+|---|---|
+| `https://rakuten-mcp.<account>.workers.dev` | 本体（MCP・LINE Webhook・画像プロキシ） |
+| `https://img.southernwind.fun` | カスタムドメイン（画像キャッシュ `/img` 用。Cache API が有効になる） |
+
+どちらも同じ Worker に接続される（wrangler.toml の `routes` + `workers_dev = true`）。
+LINE の Webhook はどちらのドメインでも受信できる。
+
 ## ツール
 - `search_items` … 商品名キーワード検索（既定4件、商品ページリンク・価格・画像URL付き）
 - `get_item` … 管理番号で詳細取得
+
+## エンドポイント
+
+| パス | 用途 |
+|---|---|
+| `POST /mcp/<MCP_TOKEN>` | MCP（Streamable HTTP・ステートレス） |
+| `POST /webhook` | LINE Messaging API の Webhook（署名検証あり） |
+| `GET /img?u=<URLエンコードした画像URL>` | 楽天画像のキャッシュプロキシ（自店ホストのみ・24時間キャッシュ） |
+| `GET /health` | 死活確認 |
 
 ## デプロイ
 ```bash
@@ -16,9 +38,12 @@ npx wrangler deploy
 ```
 ※ RMS API は接続元IPに制限がある場合があります（Workers の送信元IPは固定されません）。
 
+カスタムドメイン（`routes` の `custom_domain`）はデプロイ時に DNS レコードと証明書が自動で作られる。
+作成直後はDNS反映・証明書発行まで数分かかることがある。
+
 ## ChatGPT 設定
 設定 → アプリとコネクタ → 詳細設定 → 開発者モード ON → コネクタ作成
-- MCP サーバー URL: `https://rakuten-mcp.<account>.workers.dev/mcp/<MCP_TOKEN>`
+- MCP サーバー URL: `https://rakuten-mcp.<account>.workers.dev/mcp/<MCP_TOKEN>`（カスタムドメインでも可）
 - 認証: なし
 
 ## ローカル確認
@@ -28,6 +53,7 @@ npx wrangler dev
 curl -s -X POST localhost:8787/mcp/<MCP_TOKEN> \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_items","arguments":{"keyword":"チュール"}}}'
 ```
+ローカル（wrangler dev）では Cache API・カスタムドメインともに無効。画像プロキシはオリジン直取得で動く。
 
 ## RMS 店舗カテゴリー一覧 CLI
 RMS Category API 2.0 から、店舗カテゴリーを階層どおりに出力する。
@@ -95,7 +121,7 @@ OpenRouter を使う場合は `AI_API_BASE = "https://openrouter.ai/api/v1"`・`
    ```
 3. `npx wrangler deploy`
 4. LINE Developers コンソール → Messaging API 設定
-   - Webhook URL: `https://rakuten-mcp.<account>.workers.dev/webhook`（カスタムドメイン運用なら `https://img.southernwind.fun/webhook`）→ 「検証」で成功すること
+   - Webhook URL: `https://img.southernwind.fun/webhook`（workers.dev でも可）→ 「検証」で成功すること
    - 「Webhookの利用」を ON
    - LINE Official Account Manager → 応答設定
      - 「応答メッセージ」を OFF（デフォルト応答を止める）
@@ -121,7 +147,7 @@ OpenRouter を使う場合は `AI_API_BASE = "https://openrouter.ai/api/v1"`・`
 末端の商品一覧の末尾に、楽天市場のカテゴリーページ（全商品一覧）へのリンクを置く。URLは表示せずタップで開く形にする。各階層では「戻る」、11件以上では「前へ／次へ」も使える。
 ツリーはKVとWorkerメモリーに1時間キャッシュし、非表示カテゴリーは出さない（商品は選択ごとに最新取得）。
 実装は `src/line-categories.ts`（メッセージ組み立て）、`src/rms-categories.ts`（RMS階層取得）、
-`src/index.ts`（カテゴリー商品検索）、`src/flex.ts`（左画像・右商品名の一覧）、`src/line.ts`（Webhook・キャッシュ）。
+`src/index.ts`（カテゴリー商品検索）、`src/flex.ts`（左画像・右商品名の一覧）、`src/img-proxy.ts`（画像キャッシュ）、`src/line.ts`（Webhook・キャッシュ）。
 
 問い合わせ・特典の応答内容は wrangler.toml の `LINE_SYSTEM_PROMPT` の
 「リッチメニューの定型メッセージへの対応」で変更する（変更後 `npx wrangler deploy`）。
@@ -137,4 +163,5 @@ LINE_CHANNEL_ACCESS_TOKEN="（チャネルアクセストークン）" node scri
 npm install --prefix /tmp/resvg @resvg/resvg-js
 node -e "const{Resvg}=require('/tmp/resvg/node_modules/@resvg/resvg-js');const fs=require('fs');const r=new Resvg(fs.readFileSync('assets/line-richmenu.svg','utf8'),{fitTo:{mode:'width',value:2500},font:{loadSystemFonts:true,fontDirs:['/System/Library/Fonts','/System/Library/Fonts/Supplemental'],defaultFontFamily:'Hiragino Sans'}});fs.writeFileSync('assets/line-richmenu.png',r.render().asPng())"
 ```
+
 Flex 商品カード・カテゴリー商品一覧の構造は src/flex.ts（`npx esbuild src/flex.ts --bundle --format=esm --outfile=<dir>/flex.mjs` で単体テスト可能）。
